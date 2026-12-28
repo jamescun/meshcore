@@ -1,0 +1,198 @@
+// Copyright 2026 James Cunningham
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Use of this source code is governed by a BSD-style license that can be found
+// in the LICENSE file or at https://opensource.org/license/BSD-3-clause
+
+package meshcore
+
+import (
+	"encoding/binary"
+	"errors"
+	"fmt"
+)
+
+const (
+	// MaxHops is the maximum number of hops a [Packet] can contain.
+	MaxHops = 64
+
+	// MaxPayload is the maximum size of a [Packet] payload, in bytes.
+	MaxPayload = 184
+)
+
+var (
+	// ErrInvalidHash is returned when marshaling a [Packet] that contains a
+	// hash size other than 1, 2 or 3.
+	ErrInvalidHash = errors.New("invalid hash size")
+
+	// ErrTooManyHops is returned when marshaling a [Packet] that contains more
+	// than 64 hops.
+	ErrTooManyHops = errors.New("too many hops")
+
+	// ErrInvalidHop is returned when marshaling a [Packet] that contains a
+	// zero-value hop or a hop with a hash shorter than configured for the
+	// packet.
+	ErrInvalidHop = errors.New("invalid hop")
+
+	// ErrPayloadTooLong is returned when marshaling a [Packet] that contains a
+	// payload larger than 184 bytes.
+	ErrPayloadTooLong = errors.New("payload too long")
+)
+
+// Packet contains the raw MeshCore packet format exchanged between nodes,
+// containing version, path and payload information, as well as the payload
+// itself.
+//
+// References:
+//   - https://docs.meshcore.io/packet_format/
+type Packet struct {
+	// Version is the version of MeshCore contained within the packet.
+	//
+	// As of writing, only version 1 is defined.
+	Version uint8
+
+	// Type is the type of payload contained within the packet.
+	Type PayloadType
+
+	// Route is the type of mesh routing required by the packet.
+	Route RouteType
+
+	// ScopeCode is set on [RouteTransportFlood] and [RouteTransportDirect]
+	// packets and calculated from the region scope.
+	ScopeCode uint16
+
+	// Hash is the size of the path hash, either 1, 2 or 3, in bytes.
+	Hash uint8
+
+	// Hops are the nodes this packet has traversed, up to 64.
+	Hops []Hop
+
+	// Payload is the encoded contents of the packet, up to 184 bytes.
+	Payload []byte
+}
+
+// AppendBinary marshals and appends the contents of [Packet] to bytes.
+//
+// Errors:
+//   - [ErrInvalidHash]: a hash size other than 1, 2 or 3 is set.
+//   - [ErrTooManyHops]: more than 64 hops are configured.
+//   - [ErrInvalidHop]: zero value hop or hop hash shorter than packet hash.
+//   - [ErrPayloadTooLong]: payload is larger than 184 bytes.
+func (p *Packet) AppendBinary(b []byte) ([]byte, error) {
+	hops := len(p.Hops)
+	if p.Hash == 0 || p.Hash > 3 {
+		return nil, fmt.Errorf("%w, expected 1, 2 or 3, got %d", ErrInvalidHash, p.Hash)
+	} else if hops > MaxHops {
+		return nil, fmt.Errorf("%w, maximum %d, got %d", ErrTooManyHops, MaxHops, len(p.Hops))
+	} else if len(p.Payload) > MaxPayload {
+		return nil, fmt.Errorf("%w, maximum %d, got %d", ErrPayloadTooLong, MaxPayload, len(p.Payload))
+	}
+
+	version := p.Version
+	if version != 0 {
+		version--
+	}
+
+	b = append(b, (version<<6)|(uint8(p.Type&0x0F)<<2)|uint8(p.Route&0x03))
+
+	if p.Route == RouteTransportFlood || p.Route == RouteTransportDirect {
+		b = binary.LittleEndian.AppendUint16(b, p.ScopeCode)
+		b = append(b, 0x00, 0x00)
+	}
+
+	hash := p.Hash
+	if hash != 0 {
+		hash--
+	}
+
+	b = append(b, (hash<<6)|(uint8(hops)&0x3F))
+
+	for i, hop := range p.Hops {
+		if hop.len == 0 {
+			return nil, fmt.Errorf("%w %d: zero hop", ErrInvalidHop, i)
+		} else if hop.len != p.Hash {
+			return nil, fmt.Errorf("%w %d: needed %d byte hash, got %d", ErrInvalidHop, i, p.Hash, hop.len)
+		}
+
+		b = append(b, hop.hash[:p.Hash]...)
+	}
+
+	b = append(b, p.Payload...)
+
+	return b, nil
+}
+
+// Length returns the marshaled length of the packet.
+func (p *Packet) Length() int {
+	length := 2 + (int(p.Hash) * len(p.Hops)) + len(p.Payload)
+
+	if p.Route == RouteTransportFlood || p.Route == RouteTransportDirect {
+		length += 4
+	}
+
+	return length
+}
+
+// MarshalBinary marshals the contents of [Packet] to bytes.
+//
+// Errors:
+//   - [ErrInvalidHash]: a hash size other than 1, 2 or 3 is set.
+//   - [ErrTooManyHops]: more than 64 hops are configured.
+//   - [ErrPayloadTooLong]: payload is larger than 184 bytes.
+func (p *Packet) MarshalBinary() ([]byte, error) {
+	return p.AppendBinary(make([]byte, 0, p.Length()))
+}
+
+// UnmarshalBinary unmarshals a raw MeshCore packet from bytes.
+//
+// It must be given at least 2 bytes, and contain exactly one packet, with no
+// additional bytes.
+func (p *Packet) UnmarshalBinary(raw []byte) error {
+	if len(raw) < 2 {
+		return fmt.Errorf("needed at least 2 bytes, got %d", len(raw))
+	}
+
+	p.Version = (raw[0] >> 6) + 1
+	p.Type = PayloadType(raw[0]&0x3C) >> 2
+	p.Route = RouteType(raw[0] & 0x03)
+
+	if p.Route == RouteTransportFlood || p.Route == RouteTransportDirect {
+		if len(raw) < 6 {
+			return fmt.Errorf("needed at least 6 bytes, got %d", len(raw))
+		}
+
+		p.ScopeCode = binary.LittleEndian.Uint16(raw[1:3])
+
+		// trim header and 4-byte transport codes for further unmarshaling.
+		raw = raw[5:]
+	} else {
+		// trim header for further unmarshaling.
+		raw = raw[1:]
+	}
+
+	hops := raw[0] & 0x3F
+	p.Hash = ((raw[0] & 0xC0) >> 6) + 1
+	raw = raw[1:]
+
+	hopLength := p.Hash * hops
+	if len(raw) < int(hopLength) {
+		return fmt.Errorf("%w: needed %d bytes, got %d", ErrInvalidHop, hopLength, len(raw))
+	}
+
+	p.Hops = make([]Hop, 0, hops)
+
+	for range hops {
+		hop := Hop{len: p.Hash}
+		copy(hop.hash[:], raw[:p.Hash])
+
+		p.Hops = append(p.Hops, hop)
+
+		// trim hop for further unmarshaling.
+		raw = raw[p.Hash:]
+	}
+
+	// set payload to rest of raw packet.
+	p.Payload = raw
+
+	return nil
+}
