@@ -27,23 +27,11 @@ type Hop struct {
 	hash [3]byte
 }
 
-// NewHop initializes a new [Hop] from bytes, truncated to 3 bytes if given
-// more.
+// NewHop initializes a new 1, 2 or 3 byte [Hop] hash from a hex-encoded
+// string, it must be given at least 2 bytes, but may be given 4 or 6 bytes.
 //
-// This will panic if not given at least 1 byte.
-func NewHop(hash []byte) Hop {
-	hop := Hop{}
-	err := hop.UnmarshalBinary(hash)
-	if err != nil {
-		panic(err)
-	}
-
-	return hop
-}
-
-// NewHopString initializes a new [Hop] from a hex-encoded string, truncated to
-// 3 bytes if given more.
-func NewHopString(hash string) (Hop, error) {
+// If given more than 6 bytes, the string will be truncated.
+func NewHop(hash string) (Hop, error) {
 	if len(hash) > 6 {
 		hash = hash[:6]
 	}
