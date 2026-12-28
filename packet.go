@@ -110,7 +110,7 @@ func (p *Packet) AppendBinary(b []byte) ([]byte, error) {
 	for i, hop := range p.Hops {
 		if hop.len == 0 {
 			return nil, fmt.Errorf("%w %d: zero hop", ErrInvalidHop, i)
-		} else if hop.len != p.Hash {
+		} else if hop.len < p.Hash {
 			return nil, fmt.Errorf("%w %d: needed %d byte hash, got %d", ErrInvalidHop, i, p.Hash, hop.len)
 		}
 
