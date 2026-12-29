@@ -10,6 +10,7 @@ import (
 	"encoding"
 	"encoding/binary"
 	"fmt"
+	"math"
 	"time"
 )
 
@@ -36,6 +37,8 @@ func UnmarshalPayload(pt PayloadType, raw []byte) (Payload, error) {
 		payload = new(Advert)
 	case PayloadAck:
 		payload = new(Ack)
+	case PayloadControl:
+		payload = new(Control)
 
 	default:
 		payload = &RawPayload{Type: pt}
@@ -261,6 +264,334 @@ func (a *Ack) UnmarshalBinary(raw []byte) error {
 	}
 
 	a.Checksum = binary.LittleEndian.Uint32(raw)
+	return nil
+}
+
+// Control is a [Payload] containing control information exchanged between
+// nodes.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#control-data
+type Control struct {
+	// Data is the unmarshaled control data, including the data type and flags.
+	//
+	// If the data type is unknown, [RawControlData] is used.
+	Data ControlData
+}
+
+// AppendBinary appends the control payload to bytes.
+func (c *Control) AppendBinary(b []byte) ([]byte, error) {
+	if c.Data == nil {
+		b = append(b, 0x00)
+		return b, nil
+	}
+
+	var err error
+	b, err = c.Data.AppendBinary(b)
+	if err != nil {
+		return nil, fmt.Errorf("data: %w", err)
+	}
+
+	return b, nil
+}
+
+// Length returns the marshaled length of the payload.
+func (c *Control) Length() int {
+	if c.Data == nil {
+		return 1
+	}
+
+	return c.Data.Length()
+}
+
+// MarshalBinary marshals the control payload to bytes.
+func (c *Control) MarshalBinary() ([]byte, error) {
+	return c.AppendBinary(make([]byte, 0, c.Length()))
+}
+
+// PayloadType returns the [PayloadType] for this payload.
+func (c *Control) PayloadType() PayloadType {
+	return PayloadControl
+}
+
+// UnmarshalBinary unmarshals the control data from bytes.
+//
+// It must be given at least 1 byte.
+func (c *Control) UnmarshalBinary(raw []byte) error {
+	var err error
+	c.Data, err = UnmarshalControlData(raw)
+	if err != nil {
+		return err
+	}
+
+	return nil
+}
+
+// ControlData is the data portion of a [Control] payload.
+type ControlData interface {
+	encoding.BinaryAppender
+	encoding.BinaryMarshaler
+	encoding.BinaryUnmarshaler
+
+	// ControlType returns the [ControlType] of the data.
+	ControlType() ControlType
+
+	// Length is the marshaled length of of the data, including the flag byte.
+	Length() int
+}
+
+// UnmarshalControlData unmarshals a [ControlData] from raw bytes, configured
+// by the initial flag byte.
+//
+// If an unknown data type is encountered, [RawControlData] will be returned.
+//
+// It must be given at least 1 byte.
+func UnmarshalControlData(raw []byte) (ControlData, error) {
+	if len(raw) == 0 {
+		return nil, fmt.Errorf("needed at least 1 byte, got 0")
+	}
+
+	dt := ControlType(raw[0]) >> 4
+
+	var data ControlData
+
+	switch dt {
+	case ControlDiscoverRequest:
+		data = new(DiscoverRequest)
+	case ControlDiscoverResponse:
+		data = new(DiscoverResponse)
+
+	default:
+		return new(RawControlData(raw)), nil
+	}
+
+	err := data.UnmarshalBinary(raw)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", dt, err)
+	}
+
+	return data, nil
+}
+
+// DiscoverResponse is a [ControlData] type contained within a [Control]
+// payload.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#discover_resp-sub_type
+type DiscoverResponse struct {
+	// Type is the type of node that replied to the advertisement.
+	Type NodeType
+
+	// SNR is the observed signal-to-noise ratio.
+	SNR float64
+
+	// Tag is the randomly generated value from the request.
+	Tag uint32
+
+	// Prefix is true if the public key contains only the 8-byte prefix.
+	Prefix bool
+
+	// PublicKey is the responding node's public key (or prefix).
+	PublicKey PublicKey
+}
+
+// AppendBinary appends the discover response control data to bytes, including
+// the flag byte.
+func (dr *DiscoverResponse) AppendBinary(b []byte) ([]byte, error) {
+	snr := dr.SNR * 4
+	if snr < math.MinInt8 || snr > math.MaxInt8 {
+		return nil, fmt.Errorf("snr exceeds int8, got %.2f", snr)
+	}
+
+	b = append(b, uint8(ControlDiscoverResponse<<4)|uint8(dr.Type&0x0F), uint8(snr)) //nolint
+	b = binary.LittleEndian.AppendUint32(b, dr.Tag)
+
+	if dr.Prefix {
+		b = append(b, dr.PublicKey[:8]...)
+	} else {
+		b = append(b, dr.PublicKey[:]...)
+	}
+
+	return b, nil
+}
+
+// ControlType returns the [ControlType] of the data.
+func (dr *DiscoverResponse) ControlType() ControlType {
+	return ControlDiscoverResponse
+}
+
+// Length is the marshaled length of of the data, including the flag byte.
+func (dr *DiscoverResponse) Length() int {
+	length := 6
+	if dr.Prefix {
+		length += 8
+	} else {
+		length += 32
+	}
+
+	return length
+}
+
+// MarshalBinary marshals the discover response control data to bytes,
+// including the flag byte.
+func (dr *DiscoverResponse) MarshalBinary() ([]byte, error) {
+	return dr.AppendBinary(make([]byte, 0, dr.Length()))
+}
+
+// UnmarshalBinary unmarshals the discover response control data from bytes,
+// including the flag byte.
+//
+// It must be given at least 14 bytes.
+func (dr *DiscoverResponse) UnmarshalBinary(raw []byte) error {
+	if len(raw) < 14 {
+		return fmt.Errorf("needed at least 14 bytes, got %d", len(raw))
+	}
+
+	dr.Type = NodeType(raw[0] & 0x0F)
+	dr.SNR = float64(int8(raw[1])) / 4 //nolint
+	dr.Tag = binary.LittleEndian.Uint32(raw[2:])
+	dr.Prefix = len(raw) == 14
+	copy(dr.PublicKey[:], raw[6:])
+
+	return nil
+}
+
+// DiscoverRequest is a [ControlData] type contained within a [Control]
+// payload.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#discover_req-sub_type
+type DiscoverRequest struct {
+	// PrefixOnly is the only flag defined for this data type.
+	PrefixOnly bool
+
+	// TypeFilter filters the advertisement type of the request.
+	TypeFilter AdvertType
+
+	// Tag is a randomly generated value to correlate the response.
+	Tag uint32
+
+	// Since is an optional timestamp relative to the sender.
+	Since *time.Time
+}
+
+// AppendBinary appends the discover request control data to bytes, including
+// the flag byte.
+func (dr *DiscoverRequest) AppendBinary(b []byte) ([]byte, error) {
+	flags := uint8(ControlDiscoverRequest) << 4
+	if dr.PrefixOnly {
+		flags |= 0x01
+	}
+
+	b = append(b, flags, uint8(dr.TypeFilter))
+	b = binary.LittleEndian.AppendUint32(b, dr.Tag)
+
+	if dr.Since != nil {
+		b = binary.LittleEndian.AppendUint32(b, uint32(dr.Since.Unix())) //nolint
+	}
+
+	return b, nil
+}
+
+// ControlType returns the [ControlType] of the data.
+func (dr *DiscoverRequest) ControlType() ControlType {
+	return ControlDiscoverRequest
+}
+
+// Length is the marshaled length of of the data, including the flag byte.
+func (dr *DiscoverRequest) Length() int {
+	length := 6
+	if dr.Since != nil {
+		length += 4
+	}
+
+	return length
+}
+
+// MarshalBinary marshals the discover request control data to bytes, including
+// the flag byte.
+func (dr *DiscoverRequest) MarshalBinary() ([]byte, error) {
+	return dr.AppendBinary(make([]byte, 0, dr.Length()))
+}
+
+// UnmarshalBinary unmarshals the discover request control data from bytes,
+// including the flag byte.
+//
+// It must be given at least 6 bytes.
+func (dr *DiscoverRequest) UnmarshalBinary(raw []byte) error {
+	if len(raw) < 6 {
+		return fmt.Errorf("needed at least 6 bytes, got %d", len(raw))
+	}
+
+	if raw[0]&0x01 != 0 {
+		dr.PrefixOnly = true
+	}
+
+	dr.TypeFilter = AdvertType(raw[1]) & 0x0F
+	dr.Tag = binary.LittleEndian.Uint32(raw[2:])
+
+	if len(raw) >= 10 {
+		ts := binary.LittleEndian.Uint32(raw[6:])
+		if ts != 0 {
+			dr.Since = new(time.Unix(int64(ts), 0))
+		}
+	}
+
+	return nil
+}
+
+// RawControlData is a [ControlData] implementation for unknown or unsupported
+// data types, including the flag byte.
+type RawControlData []byte
+
+// AppendBinary appends the raw control data to bytes.
+func (r RawControlData) AppendBinary(b []byte) ([]byte, error) {
+	if len(r) == 0 {
+		b = append(b, 0x00)
+	} else {
+		b = append(b, r...)
+	}
+
+	return b, nil
+}
+
+// ControlType returns the [ControlType] of the data.
+func (r RawControlData) ControlType() ControlType {
+	if len(r) == 0 {
+		return 0
+	}
+
+	return ControlType(r[0] >> 4)
+}
+
+// Length is the marshaled length of of the data, including the flag byte.
+func (r RawControlData) Length() int {
+	if len(r) == 0 {
+		return 1
+	}
+
+	return len(r)
+}
+
+// MarshalBinary marshals the raw control data to bytes.
+func (r RawControlData) MarshalBinary() ([]byte, error) {
+	if len(r) == 0 {
+		return []byte{0x00}, nil
+	}
+
+	return r, nil
+}
+
+// UnmarshalBinary unmarshals the raw control data from bytes, including the
+// flag byte.
+//
+// It must be given at least 1 byte.
+func (r *RawControlData) UnmarshalBinary(raw []byte) error {
+	if len(raw) == 0 {
+		return fmt.Errorf("needed at least 1 byte, got 0")
+	}
+
+	*r = raw
 	return nil
 }
 

@@ -353,6 +353,403 @@ func TestAck(t *testing.T) {
 	})
 }
 
+func TestControl(t *testing.T) {
+	t.Run("MarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			control  *Control
+			expected []byte
+			err      error
+		}{
+			{
+				"DiscoverResponse",
+				&Control{
+					Data: &DiscoverResponse{
+						Type:      NodeRepeater,
+						SNR:       -8.5,
+						Tag:       1052472260,
+						PublicKey: newPublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
+					},
+				},
+				[]byte{
+					0x92, 0xDE, 0xC4, 0x73, 0xBB, 0x3E, 0xCE, 0x2D, 0xDE, 0xC0,
+					0x96, 0x3A, 0xEE, 0xD3, 0x3D, 0xBF, 0xCF, 0xBF, 0xFB, 0xA6,
+					0x20, 0x2E, 0xDC, 0xAC, 0x79, 0x07, 0x39, 0xDE, 0x68, 0xEF,
+					0x37, 0xED, 0xC0, 0x58, 0xDC, 0x03, 0x78, 0x96,
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.control.MarshalBinary()
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("UnmarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			raw      []byte
+			expected *Control
+			err      error
+		}{
+			{"Nil", nil, nil, errors.New("needed at least 1 byte, got 0")},
+			{"Empty", []byte{}, nil, errors.New("needed at least 1 byte, got 0")},
+
+			{
+				"DiscoverResponse",
+				[]byte{
+					0x92, 0xDE, 0xC4, 0x73, 0xBB, 0x3E, 0xCE, 0x2D, 0xDE, 0xC0,
+					0x96, 0x3A, 0xEE, 0xD3, 0x3D, 0xBF, 0xCF, 0xBF, 0xFB, 0xA6,
+					0x20, 0x2E, 0xDC, 0xAC, 0x79, 0x07, 0x39, 0xDE, 0x68, 0xEF,
+					0x37, 0xED, 0xC0, 0x58, 0xDC, 0x03, 0x78, 0x96,
+				},
+				&Control{
+					Data: &DiscoverResponse{
+						Type:      NodeRepeater,
+						SNR:       -8.5,
+						Tag:       1052472260,
+						PublicKey: newPublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
+					},
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := new(Control)
+
+				err := target.UnmarshalBinary(test.raw)
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+}
+
+func TestDiscoverResponse(t *testing.T) {
+	t.Run("MarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			response *DiscoverResponse
+			expected []byte
+			err      error
+		}{
+			{
+				"Control",
+				&DiscoverResponse{
+					Type:      NodeRepeater,
+					SNR:       -8.5,
+					Tag:       1052472260,
+					PublicKey: newPublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
+				},
+				[]byte{
+					0x92, 0xDE, 0xC4, 0x73, 0xBB, 0x3E, 0xCE, 0x2D, 0xDE, 0xC0,
+					0x96, 0x3A, 0xEE, 0xD3, 0x3D, 0xBF, 0xCF, 0xBF, 0xFB, 0xA6,
+					0x20, 0x2E, 0xDC, 0xAC, 0x79, 0x07, 0x39, 0xDE, 0x68, 0xEF,
+					0x37, 0xED, 0xC0, 0x58, 0xDC, 0x03, 0x78, 0x96,
+				},
+				nil,
+			},
+
+			{
+				"Control/Prefix",
+				&DiscoverResponse{
+					Type:      NodeRepeater,
+					SNR:       -8.5,
+					Tag:       1052472260,
+					Prefix:    true,
+					PublicKey: newPublicKey("ce2ddec0963aeed3000000000000000000000000000000000000000000000000"),
+				},
+				[]byte{
+					0x92, 0xDE, 0xC4, 0x73, 0xBB, 0x3E, 0xCE, 0x2D, 0xDE, 0xC0,
+					0x96, 0x3A, 0xEE, 0xD3,
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.response.MarshalBinary()
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("UnmarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			raw      []byte
+			expected *DiscoverResponse
+			err      error
+		}{
+			{"Nil", nil, nil, errors.New("needed at least 14 bytes, got 0")},
+			{"Empty", []byte{}, nil, errors.New("needed at least 14 bytes, got 0")},
+			{"Short", []byte{0x2E, 0x00}, nil, errors.New("needed at least 14 bytes, got 2")},
+
+			{
+				"Data",
+				[]byte{
+					0x92, 0xDE, 0xC4, 0x73, 0xBB, 0x3E, 0xCE, 0x2D, 0xDE, 0xC0,
+					0x96, 0x3A, 0xEE, 0xD3, 0x3D, 0xBF, 0xCF, 0xBF, 0xFB, 0xA6,
+					0x20, 0x2E, 0xDC, 0xAC, 0x79, 0x07, 0x39, 0xDE, 0x68, 0xEF,
+					0x37, 0xED, 0xC0, 0x58, 0xDC, 0x03, 0x78, 0x96,
+				},
+				&DiscoverResponse{
+					Type:      NodeRepeater,
+					SNR:       -8.5,
+					Tag:       1052472260,
+					PublicKey: newPublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
+				},
+				nil,
+			},
+
+			{
+				"Data/Prefix",
+				[]byte{
+					0x92, 0xDE, 0xC4, 0x73, 0xBB, 0x3E, 0xCE, 0x2D, 0xDE, 0xC0,
+					0x96, 0x3A, 0xEE, 0xD3,
+				},
+				&DiscoverResponse{
+					Type:      NodeRepeater,
+					SNR:       -8.5,
+					Tag:       1052472260,
+					Prefix:    true,
+					PublicKey: newPublicKey("ce2ddec0963aeed3000000000000000000000000000000000000000000000000"),
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := new(DiscoverResponse)
+
+				err := target.UnmarshalBinary(test.raw)
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+}
+
+func TestDiscoverRequest(t *testing.T) {
+	t.Run("MarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			request  *DiscoverRequest
+			expected []byte
+			err      error
+		}{
+			{
+				"Data",
+				&DiscoverRequest{
+					TypeFilter: AdvertRepeater | AdvertRoom,
+					Tag:        2169216887,
+				},
+				[]byte{
+					0x80, 0x06, 0x77, 0x9F, 0x4B, 0x81,
+				},
+				nil,
+			},
+			{
+				"Data/Since",
+				&DiscoverRequest{
+					TypeFilter: AdvertRepeater | AdvertRoom,
+					Tag:        2169216887,
+					Since:      new(time.Date(2026, 12, 29, 13, 55, 35, 0, time.UTC)),
+				},
+				[]byte{
+					0x80, 0x06, 0x77, 0x9F, 0x4B, 0x81, 0xD7, 0xBB, 0x33, 0x6B,
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.request.MarshalBinary()
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("UnmarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			raw      []byte
+			expected *DiscoverRequest
+			err      error
+		}{
+			{"Nil", nil, nil, errors.New("needed at least 6 bytes, got 0")},
+			{"Empty", []byte{}, nil, errors.New("needed at least 6 bytes, got 0")},
+			{"Short", []byte{0x2E, 0x00}, nil, errors.New("needed at least 6 bytes, got 2")},
+
+			{
+				"Data",
+				[]byte{
+					0x80, 0x06, 0x77, 0x9F, 0x4B, 0x81,
+				},
+				&DiscoverRequest{
+					TypeFilter: AdvertRepeater | AdvertRoom,
+					Tag:        2169216887,
+				},
+				nil,
+			},
+			{
+				"Data/Since",
+				[]byte{
+					0x80, 0x06, 0x77, 0x9F, 0x4B, 0x81, 0xD7, 0xBB, 0x33, 0x6B,
+				},
+				&DiscoverRequest{
+					TypeFilter: AdvertRepeater | AdvertRoom,
+					Tag:        2169216887,
+					Since:      new(time.Date(2026, 12, 29, 13, 55, 35, 0, time.UTC)),
+				},
+				nil,
+			},
+
+			{
+				"Data/Since/Zero",
+				[]byte{
+					0x80, 0x06, 0x77, 0x9F, 0x4B, 0x81, 0x00, 0x00, 0x00, 0x00,
+				},
+				&DiscoverRequest{
+					TypeFilter: AdvertRepeater | AdvertRoom,
+					Tag:        2169216887,
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := new(DiscoverRequest)
+
+				err := target.UnmarshalBinary(test.raw)
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+}
+
 func newPublicKey(str string) PublicKey {
 	key, err := NewPublicKey(str)
 	if err != nil {

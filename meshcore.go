@@ -11,12 +11,76 @@
 // References:
 //   - https://docs.meshcore.io/packet_format
 //   - https://docs.meshcore.io/payloads/
+//   - https://github.com/meshcore-dev/MeshCore
 package meshcore
 
 import (
 	"encoding/hex"
 	"fmt"
+	"strings"
 )
+
+// AdvertType is the type of advert filtered by a Discover [Control] payload.
+//
+// References:
+//   - meshcore-dev/MeshCore/src/helpers/AdvertDataHelpers.h
+type AdvertType uint8
+
+// Constants for [AdvertType].
+const (
+	AdvertChat AdvertType = 1 << iota
+	AdvertRepeater
+	AdvertRoom
+	AdvertSensor
+)
+
+var advertTypeNames = []string{
+	"chat",
+	"repeater",
+	"room",
+	"sensor",
+}
+
+func (at AdvertType) String() string {
+	if at == 0 {
+		return "none"
+	}
+
+	var s strings.Builder
+
+	for i, name := range advertTypeNames {
+		if at&(1<<i) != 0 {
+			if s.Len() != 0 {
+				s.WriteString(", ")
+			}
+
+			s.WriteString(name)
+		}
+	}
+
+	return s.String()
+}
+
+// ControlType is the type of data contained within a [Control] payload.
+type ControlType uint8
+
+// Constants for [ControlType].
+const (
+	ControlDiscoverRequest ControlType = 8 + iota
+	ControlDiscoverResponse
+)
+
+func (ct ControlType) String() string {
+	switch ct {
+	case ControlDiscoverRequest:
+		return "discover_request"
+	case ControlDiscoverResponse:
+		return "discover_response"
+
+	default:
+		return "unknown"
+	}
+}
 
 // Hop contains the 1, 2 or 3 byte partial hash of the nodes a [Packet] has
 // traversed.
