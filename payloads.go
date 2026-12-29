@@ -34,6 +34,8 @@ func UnmarshalPayload(pt PayloadType, raw []byte) (Payload, error) {
 	switch pt {
 	case PayloadAdvert:
 		payload = new(Advert)
+	case PayloadAck:
+		payload = new(Ack)
 
 	default:
 		payload = &RawPayload{Type: pt}
@@ -216,6 +218,49 @@ func (ad *AppData) UnmarshalBinary(raw []byte) error {
 		ad.Name = string(raw)
 	}
 
+	return nil
+}
+
+// Ack is a [Payload] sent to acknowledge the receipt of a message.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#acknowledgement
+type Ack struct {
+	// Checksum is a CRC calculation of the message timestamp, text and sender
+	// public key.
+	Checksum uint32
+}
+
+// AppendBinary appends the acknowledgement to bytes.
+func (a *Ack) AppendBinary(b []byte) ([]byte, error) {
+	b = binary.LittleEndian.AppendUint32(b, a.Checksum)
+	return b, nil
+}
+
+// Length returns the marshaled length of the payload.
+func (a *Ack) Length() int {
+	return 4
+}
+
+// MarshalBinary marshals the acknowledgement to bytes.
+func (a *Ack) MarshalBinary() ([]byte, error) {
+	return a.AppendBinary(make([]byte, 0, 4))
+}
+
+// PayloadType returns the [PayloadType] for this payload.
+func (a *Ack) PayloadType() PayloadType {
+	return PayloadAck
+}
+
+// UnmarshalBinary unmarshals the acknowledgement from bytes.
+//
+// It must be given 4 bytes.
+func (a *Ack) UnmarshalBinary(raw []byte) error {
+	if len(raw) < 4 {
+		return fmt.Errorf("needed 4 bytes, got %d", len(raw))
+	}
+
+	a.Checksum = binary.LittleEndian.Uint32(raw)
 	return nil
 }
 

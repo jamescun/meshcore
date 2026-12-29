@@ -253,6 +253,106 @@ func TestAdvert(t *testing.T) {
 	})
 }
 
+func TestAck(t *testing.T) {
+	t.Run("MarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			ack      *Ack
+			expected []byte
+			err      error
+		}{
+			{
+				"Ack",
+				&Ack{
+					Checksum: 4218003904,
+				},
+				[]byte{
+					0xc0, 0xa1, 0x69, 0xfb,
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.ack.MarshalBinary()
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("UnmarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			raw      []byte
+			expected *Ack
+			err      error
+		}{
+			{"Nil", nil, nil, errors.New("needed 4 bytes, got 0")},
+			{"Empty", []byte{}, nil, errors.New("needed 4 bytes, got 0")},
+			{"Short", []byte{0x56, 0x86}, nil, errors.New("needed 4 bytes, got 2")},
+
+			{
+				"Ack",
+				[]byte{
+					0xc0, 0xa1, 0x69, 0xfb,
+				},
+				&Ack{
+					Checksum: 4218003904,
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := new(Ack)
+
+				err := target.UnmarshalBinary(test.raw)
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+}
+
 func newPublicKey(str string) PublicKey {
 	key, err := NewPublicKey(str)
 	if err != nil {
