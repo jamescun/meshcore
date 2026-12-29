@@ -16,9 +16,15 @@ import (
 	"time"
 )
 
-// ErrClosed is returned by [Conn] when attempting to read or write using a
-// connection where [Conn.Close] has been called.
-var ErrClosed = errors.New("conn closed")
+var (
+	// ErrTimeout is returned by [Conn] when attempting to read or write with
+	// a timeout or deadline configured, and it elapses.
+	ErrTimeout = errors.New("read/write timeout")
+
+	// ErrClosed is returned by [Conn] when attempting to read or write using a
+	// connection where [Conn.Close] has been called.
+	ErrClosed = errors.New("conn closed")
+)
 
 // Conn implements reading and writing KISS protocol [Frame] over a pluggable
 // transport and supports partial read reassembly.
@@ -101,7 +107,9 @@ func (c *Conn) ReadFrame(ctx context.Context) (*Frame, error) {
 
 		// fill buffer from transport for next iteration.
 		n, err := c.rwc.Read(c.buf[c.end:])
-		if err != nil {
+		if isTimeout(err) {
+			return nil, ErrTimeout
+		} else if err != nil {
 			return nil, fmt.Errorf("read: %w", err)
 		}
 
@@ -133,7 +141,9 @@ func (c *Conn) WriteFrame(ctx context.Context, frame *Frame) error {
 	}
 
 	_, err = c.rwc.Write(data)
-	if err != nil {
+	if isTimeout(err) {
+		return ErrTimeout
+	} else if err != nil {
 		return fmt.Errorf("write: %w", err)
 	}
 
@@ -174,4 +184,29 @@ func setWriteDeadline(ctx context.Context, w io.Writer) error {
 	}
 
 	return nil
+}
+
+// timeoutError is implemented by errors reading by a read or write to signal
+// a timeout error, as used by the net package.
+type timeoutError interface {
+	error
+
+	Timeout() bool
+}
+
+// isTimeout returns true if the error is the result of a read or write
+// timeout.
+func isTimeout(err error) bool {
+	if err == nil {
+		return false
+	} else if errors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+
+	te, ok := errors.AsType[timeoutError](err)
+	if ok {
+		return te.Timeout()
+	}
+
+	return false
 }
