@@ -82,6 +82,49 @@ func (ct ControlType) String() string {
 	}
 }
 
+// GroupDataType is a unique identifier assigned to structured payloads
+// contained within [GroupData].
+//
+// References:
+//   - https://docs.meshcore.io/number_allocations/
+type GroupDataType uint16
+
+func (gdt GroupDataType) String() string {
+	// allocated numbers.
+	switch gdt {
+	case 0x0100:
+		return "MeshCore Open"
+	case 0x0120:
+		return "MCO Advanced"
+	case 0x0140:
+		return "Nelos"
+	case 0x0150:
+		return "Road Events"
+	case 0x0160:
+		return "Knit"
+	case 0x0170:
+		return "MeshTrax"
+	case 0x0180:
+		return "meshseq"
+	case 0x0190:
+		return "Meshage"
+	}
+
+	// allocated number ranges.
+	switch {
+	case gdt < 0x0FF:
+		return "internal"
+	case gdt >= 0x0110 && gdt <= 0x011F:
+		return "Ripple"
+	case gdt >= 0x0130 && gdt <= 0x013F:
+		return "StreamSensor"
+	case gdt >= 0xFF00:
+		return "reserved"
+	}
+
+	return "unallocated"
+}
+
 // Hop contains the 1, 2 or 3 byte partial hash of the nodes a [Packet] has
 // traversed.
 //

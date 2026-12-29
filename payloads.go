@@ -41,6 +41,8 @@ func UnmarshalPayload(pt PayloadType, raw []byte) (Payload, error) {
 		payload = new(AnonRequest)
 	case PayloadControl:
 		payload = new(Control)
+	case PayloadGroupData:
+		payload = new(GroupData)
 	case PayloadGroupMessage:
 		payload = new(GroupMessage)
 
@@ -722,6 +724,61 @@ func (e *Encrypted) UnmarshalBinary(raw []byte) error {
 	e.Src = raw[1]
 	copy(e.MAC[:], raw[2:])
 	e.Data = raw[4:]
+
+	return nil
+}
+
+// GroupData is a [Payload] containing encrypted structured data exchanged
+// within a group.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#group-datagram
+type GroupData struct {
+	// Channel is the first byte of the channels SHA256 shared key.
+	Channel byte
+
+	// MAC is the Message Authentication Code (MAC) for the encrypted data.
+	MAC [2]byte
+
+	// Data is the encrypted datagram contents.
+	Data []byte
+}
+
+// AppendBinary appends the encrypted group datagram to bytes.
+func (gd *GroupData) AppendBinary(b []byte) ([]byte, error) {
+	b = append(b, gd.Channel)
+	b = append(b, gd.MAC[:]...)
+	b = append(b, gd.Data...)
+
+	return b, nil
+}
+
+// Length returns the marshaled length of the payload.
+func (gd *GroupData) Length() int {
+	return 3 + len(gd.Data)
+}
+
+// MarshalBinary marshals the encrypted group datagram to bytes.
+func (gd *GroupData) MarshalBinary() ([]byte, error) {
+	return gd.AppendBinary(make([]byte, 0, gd.Length()))
+}
+
+// PayloadType returns the [PayloadType] for this payload.
+func (gd *GroupData) PayloadType() PayloadType {
+	return PayloadGroupData
+}
+
+// UnmarshalBinary unmarshals the encrypted group datagram from bytes.
+//
+// It must be given at least 3 bytes.
+func (gd *GroupData) UnmarshalBinary(raw []byte) error {
+	if len(raw) < 3 {
+		return fmt.Errorf("needed at least 3 bytes, got %d", len(raw))
+	}
+
+	gd.Channel = raw[0]
+	copy(gd.MAC[:], raw[1:])
+	gd.Data = raw[3:]
 
 	return nil
 }

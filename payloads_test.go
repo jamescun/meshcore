@@ -994,6 +994,118 @@ func TestEncrypted(t *testing.T) {
 	})
 }
 
+func TestGroupData(t *testing.T) {
+	t.Run("MarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			data     *GroupData
+			expected []byte
+			err      error
+		}{
+			{
+				"Data",
+				&GroupData{
+					Channel: 0xB7,
+					MAC:     [2]byte{0x28, 0xCE},
+					Data: []byte{
+						0x77, 0xB2, 0xFB, 0xE7, 0x5A, 0x70, 0xCC, 0xDE, 0xE0,
+						0xD7, 0x43, 0xC9, 0x38, 0x46, 0x2C, 0xFF,
+					},
+				},
+				[]byte{
+					0xB7, 0x28, 0xCE, 0x77, 0xB2, 0xFB, 0xE7, 0x5A, 0x70, 0xCC,
+					0xDE, 0xE0, 0xD7, 0x43, 0xC9, 0x38, 0x46, 0x2C, 0xFF,
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.data.MarshalBinary()
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("UnmarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			raw      []byte
+			expected *GroupData
+			err      error
+		}{
+			{"Nil", nil, nil, errors.New("needed at least 3 bytes, got 0")},
+			{"Empty", []byte{}, nil, errors.New("needed at least 3 bytes, got 0")},
+			{"Short", []byte{0x56, 0x86}, nil, errors.New("needed at least 3 bytes, got 2")},
+
+			{
+				"Data",
+				[]byte{
+					0xB7, 0x28, 0xCE, 0x77, 0xB2, 0xFB, 0xE7, 0x5A, 0x70, 0xCC,
+					0xDE, 0xE0, 0xD7, 0x43, 0xC9, 0x38, 0x46, 0x2C, 0xFF,
+				},
+				&GroupData{
+					Channel: 0xB7,
+					MAC:     [2]byte{0x28, 0xCE},
+					Data: []byte{
+						0x77, 0xB2, 0xFB, 0xE7, 0x5A, 0x70, 0xCC, 0xDE, 0xE0,
+						0xD7, 0x43, 0xC9, 0x38, 0x46, 0x2C, 0xFF,
+					},
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := new(GroupData)
+
+				err := target.UnmarshalBinary(test.raw)
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+}
+
 func TestGroupMessage(t *testing.T) {
 	t.Run("MarshalBinary", func(t *testing.T) {
 		tests := []struct {
