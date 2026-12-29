@@ -34,6 +34,10 @@ var (
 	// packet.
 	ErrInvalidHop = errors.New("invalid hop")
 
+	// ErrNoPayload is returned when marshaling a [Packet] that does not have
+	// a [Payload] configured.
+	ErrNoPayload = errors.New("no payload")
+
 	// ErrPayloadTooLong is returned when marshaling a [Packet] that contains a
 	// payload larger than 184 bytes.
 	ErrPayloadTooLong = errors.New("payload too long")
@@ -51,9 +55,6 @@ type Packet struct {
 	// As of writing, only version 1 is defined.
 	Version uint8
 
-	// Type is the type of payload contained within the packet.
-	Type PayloadType
-
 	// Route is the type of mesh routing required by the packet.
 	Route RouteType
 
@@ -67,16 +68,28 @@ type Packet struct {
 	// Hops are the nodes this packet has traversed, up to 64.
 	Hops []Hop
 
-	// Payload is the encoded contents of the packet, up to 184 bytes.
-	Payload []byte
+	// Payload is the contents of the packet, automatically marshaled and
+	// unmarshaled from/to a [Payload].
+	//
+	// During marshaling, [RawPayload] may be used to marshal payload types
+	// that are unsupported or not yet implemented.
+	//
+	// During unmarshaling, the [Payload] type will automatically be
+	// initialized. To get the raw payload, initialize a [RawPayload] before
+	// unmarshaling which will be used instead.
+	Payload Payload
 }
 
 // AppendBinary marshals and appends the contents of [Packet] to bytes.
+//
+// The payload may be set to [RawPayload] marshal payload types that are
+// unsupported or not yet implemented.
 //
 // Errors:
 //   - [ErrInvalidHash]: a hash size other than 1, 2 or 3 is set.
 //   - [ErrTooManyHops]: more than 64 hops are configured.
 //   - [ErrInvalidHop]: zero value hop or hop hash shorter than packet hash.
+//   - [ErrNoPayload]: no payload was configured.
 //   - [ErrPayloadTooLong]: payload is larger than 184 bytes.
 func (p *Packet) AppendBinary(b []byte) ([]byte, error) {
 	hops := len(p.Hops)
@@ -84,8 +97,12 @@ func (p *Packet) AppendBinary(b []byte) ([]byte, error) {
 		return nil, fmt.Errorf("%w, expected 1, 2 or 3, got %d", ErrInvalidHash, p.Hash)
 	} else if hops > MaxHops {
 		return nil, fmt.Errorf("%w, maximum %d, got %d", ErrTooManyHops, MaxHops, len(p.Hops))
-	} else if len(p.Payload) > MaxPayload {
-		return nil, fmt.Errorf("%w, maximum %d, got %d", ErrPayloadTooLong, MaxPayload, len(p.Payload))
+	}
+
+	if p.Payload == nil {
+		return nil, ErrNoPayload
+	} else if p.Payload.Length() > MaxPayload {
+		return nil, fmt.Errorf("%w, maximum %d, got %d", ErrPayloadTooLong, MaxPayload, p.Payload.Length())
 	}
 
 	version := p.Version
@@ -93,7 +110,8 @@ func (p *Packet) AppendBinary(b []byte) ([]byte, error) {
 		version--
 	}
 
-	b = append(b, (version<<6)|(uint8(p.Type&0x0F)<<2)|uint8(p.Route&0x03))
+	pt := p.Payload.PayloadType()
+	b = append(b, (version<<6)|(uint8(pt&0x0F)<<2)|uint8(p.Route&0x03))
 
 	if p.Route == RouteTransportFlood || p.Route == RouteTransportDirect {
 		b = binary.LittleEndian.AppendUint16(b, p.ScopeCode)
@@ -117,14 +135,22 @@ func (p *Packet) AppendBinary(b []byte) ([]byte, error) {
 		b = append(b, hop.hash[:p.Hash]...)
 	}
 
-	b = append(b, p.Payload...)
+	var err error
+	b, err = p.Payload.AppendBinary(b)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", pt, err)
+	}
 
 	return b, nil
 }
 
 // Length returns the marshaled length of the packet.
 func (p *Packet) Length() int {
-	length := 2 + (int(p.Hash) * len(p.Hops)) + len(p.Payload)
+	length := 2 + (int(p.Hash) * len(p.Hops))
+
+	if p.Payload != nil {
+		length += p.Payload.Length()
+	}
 
 	if p.Route == RouteTransportFlood || p.Route == RouteTransportDirect {
 		length += 4
@@ -134,6 +160,9 @@ func (p *Packet) Length() int {
 }
 
 // MarshalBinary marshals the contents of [Packet] to bytes.
+//
+// The payload may be set to [RawPayload] marshal payload types that are
+// unsupported or not yet implemented.
 //
 // Errors:
 //   - [ErrInvalidHash]: a hash size other than 1, 2 or 3 is set.
@@ -145,6 +174,9 @@ func (p *Packet) MarshalBinary() ([]byte, error) {
 
 // UnmarshalBinary unmarshals a raw MeshCore packet from bytes.
 //
+// The payload type will automatically be initialized. To get the raw payload,
+// initialize a [RawPayload] before unmarshaling which will be used instead.
+//
 // It must be given at least 2 bytes, and contain exactly one packet, with no
 // additional bytes.
 func (p *Packet) UnmarshalBinary(raw []byte) error {
@@ -153,7 +185,7 @@ func (p *Packet) UnmarshalBinary(raw []byte) error {
 	}
 
 	p.Version = (raw[0] >> 6) + 1
-	p.Type = PayloadType(raw[0]&0x3C) >> 2
+	pt := PayloadType(raw[0]&0x3C) >> 2
 	p.Route = RouteType(raw[0] & 0x03)
 
 	if p.Route == RouteTransportFlood || p.Route == RouteTransportDirect {
@@ -191,8 +223,17 @@ func (p *Packet) UnmarshalBinary(raw []byte) error {
 		raw = raw[p.Hash:]
 	}
 
-	// set payload to rest of raw packet.
-	p.Payload = raw
+	var err error
+
+	if rp, ok := p.Payload.(*RawPayload); ok {
+		err = rp.UnmarshalBinary(raw)
+	} else {
+		p.Payload, err = UnmarshalPayload(pt, raw)
+	}
+
+	if err != nil {
+		return fmt.Errorf("%s: %w", pt, err)
+	}
 
 	return nil
 }
