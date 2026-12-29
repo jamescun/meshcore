@@ -45,6 +45,8 @@ func UnmarshalPayload(pt PayloadType, raw []byte) (Payload, error) {
 		payload = new(GroupData)
 	case PayloadGroupMessage:
 		payload = new(GroupMessage)
+	case PayloadMultipart:
+		payload = new(Multipart)
 
 	case PayloadRequest, PayloadResponse, PayloadPath, PayloadMessage:
 		payload = &Encrypted{Type: pt}
@@ -834,6 +836,58 @@ func (gm *GroupMessage) UnmarshalBinary(raw []byte) error {
 	gm.Channel = raw[0]
 	copy(gm.MAC[:], raw[1:])
 	gm.Data = raw[3:]
+
+	return nil
+}
+
+// Multipart is a [Payload] that has been broken down into multiple parts as it
+// could not fit within a single [Packet].
+type Multipart struct {
+	// Remaining is the number of parts of the original payload left to
+	// receive, up to a maximum of 64.
+	Remaining uint8
+
+	// Type is the type of the original payload being broken down.
+	Type PayloadType
+
+	// Data is the partial of the original payload.
+	Data []byte
+}
+
+// AppendBinary appends the multipart payload to bytes.
+func (m *Multipart) AppendBinary(b []byte) ([]byte, error) {
+	b = append(b, (m.Remaining<<4)|uint8(m.Type&0x0F))
+	b = append(b, m.Data...)
+
+	return b, nil
+}
+
+// Length returns the marshaled length of the payload.
+func (m *Multipart) Length() int {
+	return 1 + len(m.Data)
+}
+
+// MarshalBinary marshals the multipart payload to bytes.
+func (m *Multipart) MarshalBinary() ([]byte, error) {
+	return m.AppendBinary(make([]byte, 0, m.Length()))
+}
+
+// PayloadType returns the [PayloadType] for this payload.
+func (m *Multipart) PayloadType() PayloadType {
+	return PayloadMultipart
+}
+
+// UnmarshalBinary unmarshals the multipart payload from bytes.
+//
+// It must be given at least 1 byte.
+func (m *Multipart) UnmarshalBinary(raw []byte) error {
+	if len(raw) == 0 {
+		return fmt.Errorf("needed at least 1 byte, got 0")
+	}
+
+	m.Remaining = raw[0] >> 4
+	m.Type = PayloadType(raw[0] & 0x0F)
+	m.Data = raw[1:]
 
 	return nil
 }

@@ -339,9 +339,13 @@ func TestPacket(t *testing.T) {
 					Route:   RouteDirect,
 					Hash:    3,
 					Hops:    []Hop{},
-					Payload: &RawPayload{Type: PayloadMultipart, Data: []byte{
-						0x13, 0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
-					}},
+					Payload: &Multipart{
+						Remaining: 1,
+						Type:      PayloadAck,
+						Data: []byte{
+							0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
+						},
+					},
 				},
 				[]byte{
 					0x2a, 0x80, 0x13, 0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
@@ -811,9 +815,13 @@ func TestPacket(t *testing.T) {
 					Route:   RouteDirect,
 					Hash:    3,
 					Hops:    []Hop{},
-					Payload: &RawPayload{Type: PayloadMultipart, Data: []byte{
-						0x13, 0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
-					}},
+					Payload: &Multipart{
+						Remaining: 1,
+						Type:      PayloadAck,
+						Data: []byte{
+							0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
+						},
+					},
 				},
 				nil,
 			},
