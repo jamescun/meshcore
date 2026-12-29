@@ -46,7 +46,7 @@ func UnmarshalPayload(pt PayloadType, raw []byte) (Payload, error) {
 	case PayloadGroupMessage:
 		payload = new(GroupMessage)
 
-	case PayloadRequest, PayloadResponse, PayloadPath:
+	case PayloadRequest, PayloadResponse, PayloadPath, PayloadMessage:
 		payload = &Encrypted{Type: pt}
 
 	default:
