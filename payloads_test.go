@@ -353,6 +353,128 @@ func TestAck(t *testing.T) {
 	})
 }
 
+func TestAnonRequest(t *testing.T) {
+	t.Run("MarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			request  *AnonRequest
+			expected []byte
+			err      error
+		}{
+			{
+				"AnonRequest",
+				&AnonRequest{
+					Dst:       0x52,
+					PublicKey: newPublicKey("c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b"),
+					MAC:       [2]byte{0x1B, 0x0D},
+					Data: []byte{
+						0x02, 0x20, 0xD6, 0x0F, 0xDF, 0xB4, 0x7A, 0x50, 0xC9,
+						0xA7, 0x2A, 0xF5, 0xE1, 0x1E, 0x74, 0x33,
+					},
+				},
+				[]byte{
+					0x52, 0xC7, 0x6B, 0x69, 0x0D, 0x16, 0xD9, 0xA8, 0xA0, 0xCA,
+					0x4B, 0x75, 0x95, 0x30, 0x65, 0xA7, 0xFB, 0x8D, 0x8E, 0x48,
+					0x90, 0xFB, 0x4C, 0xB9, 0x3B, 0xE8, 0x11, 0x20, 0xDB, 0xC4,
+					0x67, 0xB5, 0x1B, 0x1B, 0x0D, 0x02, 0x20, 0xD6, 0x0F, 0xDF,
+					0xB4, 0x7A, 0x50, 0xC9, 0xA7, 0x2A, 0xF5, 0xE1, 0x1E, 0x74,
+					0x33,
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.request.MarshalBinary()
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("UnmarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			raw      []byte
+			expected *AnonRequest
+			err      error
+		}{
+			{"Nil", nil, nil, errors.New("needed at least 35 bytes, got 0")},
+			{"Empty", []byte{}, nil, errors.New("needed at least 35 bytes, got 0")},
+			{"Short", []byte{0x56, 0x86}, nil, errors.New("needed at least 35 bytes, got 2")},
+
+			{
+				"Request",
+				[]byte{
+					0x52, 0xC7, 0x6B, 0x69, 0x0D, 0x16, 0xD9, 0xA8, 0xA0, 0xCA,
+					0x4B, 0x75, 0x95, 0x30, 0x65, 0xA7, 0xFB, 0x8D, 0x8E, 0x48,
+					0x90, 0xFB, 0x4C, 0xB9, 0x3B, 0xE8, 0x11, 0x20, 0xDB, 0xC4,
+					0x67, 0xB5, 0x1B, 0x1B, 0x0D, 0x02, 0x20, 0xD6, 0x0F, 0xDF,
+					0xB4, 0x7A, 0x50, 0xC9, 0xA7, 0x2A, 0xF5, 0xE1, 0x1E, 0x74,
+					0x33,
+				},
+				&AnonRequest{
+					Dst:       0x52,
+					PublicKey: newPublicKey("c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b"),
+					MAC:       [2]byte{0x1B, 0x0D},
+					Data: []byte{
+						0x02, 0x20, 0xD6, 0x0F, 0xDF, 0xB4, 0x7A, 0x50, 0xC9,
+						0xA7, 0x2A, 0xF5, 0xE1, 0x1E, 0x74, 0x33,
+					},
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := new(AnonRequest)
+
+				err := target.UnmarshalBinary(test.raw)
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+}
+
 func TestControl(t *testing.T) {
 	t.Run("MarshalBinary", func(t *testing.T) {
 		tests := []struct {

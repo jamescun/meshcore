@@ -37,6 +37,8 @@ func UnmarshalPayload(pt PayloadType, raw []byte) (Payload, error) {
 		payload = new(Advert)
 	case PayloadAck:
 		payload = new(Ack)
+	case PayloadAnonRequest:
+		payload = new(AnonRequest)
 	case PayloadControl:
 		payload = new(Control)
 
@@ -267,6 +269,66 @@ func (a *Ack) UnmarshalBinary(raw []byte) error {
 	}
 
 	a.Checksum = binary.LittleEndian.Uint32(raw)
+	return nil
+}
+
+// AnonRequest is a [Payload] is an encrypted ad-hoc request used to retrieve
+// information from another node.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#anonymous-request
+type AnonRequest struct {
+	// Dst is the first byte of the destination node's public key.
+	Dst byte
+
+	// PublicKey is the full public key of the sender node.
+	PublicKey PublicKey
+
+	// MAC is the Message Authentication Code (MAC) for the encrypted data.
+	MAC [2]byte
+
+	// Data is the encrypted message contents.
+	Data []byte
+}
+
+// AppendBinary appends the anonymous request to bytes.
+func (ar *AnonRequest) AppendBinary(b []byte) ([]byte, error) {
+	b = append(b, ar.Dst)
+	b = append(b, ar.PublicKey[:]...)
+	b = append(b, ar.MAC[:]...)
+	b = append(b, ar.Data...)
+
+	return b, nil
+}
+
+// Length returns the marshaled length of the payload.
+func (ar *AnonRequest) Length() int {
+	return 35 + len(ar.Data)
+}
+
+// MarshalBinary marshals the anonymous request to bytes.
+func (ar *AnonRequest) MarshalBinary() ([]byte, error) {
+	return ar.AppendBinary(make([]byte, 0, ar.Length()))
+}
+
+// PayloadType returns the [PayloadType] for this payload.
+func (ar *AnonRequest) PayloadType() PayloadType {
+	return PayloadAnonRequest
+}
+
+// UnmarshalBinary unmarshals the anonymous request from bytes.
+//
+// It must be given at least 35 bytes.
+func (ar *AnonRequest) UnmarshalBinary(raw []byte) error {
+	if len(raw) < 35 {
+		return fmt.Errorf("needed at least 35 bytes, got %d", len(raw))
+	}
+
+	ar.Dst = raw[0]
+	copy(ar.PublicKey[:], raw[1:])
+	copy(ar.MAC[:], raw[33:])
+	ar.Data = raw[35:]
+
 	return nil
 }
 
