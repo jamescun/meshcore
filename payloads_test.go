@@ -750,6 +750,128 @@ func TestDiscoverRequest(t *testing.T) {
 	})
 }
 
+func TestEncrypted(t *testing.T) {
+	t.Run("MarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc      string
+			encrypted *Encrypted
+			expected  []byte
+			err       error
+		}{
+			{
+				"Message",
+				&Encrypted{
+					Dst: 0x1E,
+					Src: 0x9A,
+					MAC: [2]byte{0xA5, 0xCB},
+					Data: []byte{
+						0xBD, 0x53, 0xCB, 0xAC, 0xDA, 0x66, 0xF1, 0xAA, 0x55,
+						0xD7, 0x50, 0x0B, 0x91, 0xA4, 0x91, 0x66, 0xDA, 0xFE,
+						0x75, 0x58, 0x0F, 0xCD, 0xB2, 0x44, 0x64, 0x67, 0xCD,
+						0x3E, 0x9A, 0x9C, 0x7F, 0x4E,
+					},
+				},
+				[]byte{
+					0x1E, 0x9A, 0xA5, 0xCB, 0xBD, 0x53, 0xCB, 0xAC, 0xDA, 0x66,
+					0xF1, 0xAA, 0x55, 0xD7, 0x50, 0x0B, 0x91, 0xA4, 0x91, 0x66,
+					0xDA, 0xFE, 0x75, 0x58, 0x0F, 0xCD, 0xB2, 0x44, 0x64, 0x67,
+					0xCD, 0x3E, 0x9A, 0x9C, 0x7F, 0x4E,
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.encrypted.MarshalBinary()
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("UnmarshalBinary", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			raw      []byte
+			expected *Encrypted
+			err      error
+		}{
+			{"Nil", nil, nil, errors.New("needed at least 4 bytes, got 0")},
+			{"Empty", []byte{}, nil, errors.New("needed at least 4 bytes, got 0")},
+			{"Short", []byte{0x56, 0x86}, nil, errors.New("needed at least 4 bytes, got 2")},
+
+			{
+				"Message",
+				[]byte{
+					0x1E, 0x9A, 0xA5, 0xCB, 0xBD, 0x53, 0xCB, 0xAC, 0xDA, 0x66,
+					0xF1, 0xAA, 0x55, 0xD7, 0x50, 0x0B, 0x91, 0xA4, 0x91, 0x66,
+					0xDA, 0xFE, 0x75, 0x58, 0x0F, 0xCD, 0xB2, 0x44, 0x64, 0x67,
+					0xCD, 0x3E, 0x9A, 0x9C, 0x7F, 0x4E,
+				},
+				&Encrypted{
+					Dst: 0x1E,
+					Src: 0x9A,
+					MAC: [2]byte{0xA5, 0xCB},
+					Data: []byte{
+						0xBD, 0x53, 0xCB, 0xAC, 0xDA, 0x66, 0xF1, 0xAA, 0x55,
+						0xD7, 0x50, 0x0B, 0x91, 0xA4, 0x91, 0x66, 0xDA, 0xFE,
+						0x75, 0x58, 0x0F, 0xCD, 0xB2, 0x44, 0x64, 0x67, 0xCD,
+						0x3E, 0x9A, 0x9C, 0x7F, 0x4E,
+					},
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := new(Encrypted)
+
+				err := target.UnmarshalBinary(test.raw)
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+}
+
 func newPublicKey(str string) PublicKey {
 	key, err := NewPublicKey(str)
 	if err != nil {

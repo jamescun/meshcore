@@ -40,6 +40,9 @@ func UnmarshalPayload(pt PayloadType, raw []byte) (Payload, error) {
 	case PayloadControl:
 		payload = new(Control)
 
+	case PayloadRequest, PayloadResponse, PayloadPath:
+		payload = &Encrypted{Type: pt}
+
 	default:
 		payload = &RawPayload{Type: pt}
 	}
@@ -592,6 +595,70 @@ func (r *RawControlData) UnmarshalBinary(raw []byte) error {
 	}
 
 	*r = raw
+	return nil
+}
+
+// Encrypted is the common [Payload] for encrypted payload types; returned
+// path, request, response and plain text messages.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#returned-path-request-response-and-plain-text-message
+type Encrypted struct {
+	// Type is the type of encrypted payload.
+	//
+	// Note: only used for marshaling.
+	Type PayloadType
+
+	// Dst is the first byte of the destination node's public key.
+	Dst byte
+
+	// Src is the first byte of the source node's public key.
+	Src byte
+
+	// MAC is the Message Authentication Code (MAC) for the encrypted data.
+	MAC [2]byte
+
+	// Data is the encrypted message contents.
+	Data []byte
+}
+
+// AppendBinary appends the encrypted payload to bytes.
+func (e *Encrypted) AppendBinary(b []byte) ([]byte, error) {
+	b = append(b, e.Dst, e.Src)
+	b = append(b, e.MAC[:]...)
+	b = append(b, e.Data...)
+
+	return b, nil
+}
+
+// Length returns the marshaled length of the payload.
+func (e *Encrypted) Length() int {
+	return 4 + len(e.Data)
+}
+
+// MarshalBinary marshals the encrypted payload to bytes.
+func (e *Encrypted) MarshalBinary() ([]byte, error) {
+	return e.AppendBinary(make([]byte, 0, e.Length()))
+}
+
+// PayloadType returns the [PayloadType] for this payload.
+func (e *Encrypted) PayloadType() PayloadType {
+	return e.Type
+}
+
+// UnmarshalBinary unmarshals the encrypted payload from bytes.
+//
+// It must be given at least 4 bytes.
+func (e *Encrypted) UnmarshalBinary(raw []byte) error {
+	if len(raw) < 4 {
+		return fmt.Errorf("needed at least 4 bytes, got %d", len(raw))
+	}
+
+	e.Dst = raw[0]
+	e.Src = raw[1]
+	copy(e.MAC[:], raw[2:])
+	e.Data = raw[4:]
+
 	return nil
 }
 
