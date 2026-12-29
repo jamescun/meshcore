@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -333,7 +334,7 @@ func (ar *AnonRequest) UnmarshalBinary(raw []byte) error {
 	ar.Dst = raw[0]
 	copy(ar.PublicKey[:], raw[1:])
 	copy(ar.MAC[:], raw[33:])
-	ar.Data = raw[35:]
+	ar.Data = slices.Clone(raw[35:])
 
 	return nil
 }
@@ -650,7 +651,7 @@ func (r RawControlData) MarshalBinary() ([]byte, error) {
 		return []byte{0x00}, nil
 	}
 
-	return r, nil
+	return slices.Clone(r), nil
 }
 
 // UnmarshalBinary unmarshals the raw control data from bytes, including the
@@ -662,7 +663,7 @@ func (r *RawControlData) UnmarshalBinary(raw []byte) error {
 		return fmt.Errorf("needed at least 1 byte, got 0")
 	}
 
-	*r = raw
+	*r = slices.Clone(raw)
 	return nil
 }
 
@@ -725,7 +726,7 @@ func (e *Encrypted) UnmarshalBinary(raw []byte) error {
 	e.Dst = raw[0]
 	e.Src = raw[1]
 	copy(e.MAC[:], raw[2:])
-	e.Data = raw[4:]
+	e.Data = slices.Clone(raw[4:])
 
 	return nil
 }
@@ -780,7 +781,7 @@ func (gd *GroupData) UnmarshalBinary(raw []byte) error {
 
 	gd.Channel = raw[0]
 	copy(gd.MAC[:], raw[1:])
-	gd.Data = raw[3:]
+	gd.Data = slices.Clone(raw[3:])
 
 	return nil
 }
@@ -835,7 +836,7 @@ func (gm *GroupMessage) UnmarshalBinary(raw []byte) error {
 
 	gm.Channel = raw[0]
 	copy(gm.MAC[:], raw[1:])
-	gm.Data = raw[3:]
+	gm.Data = slices.Clone(raw[3:])
 
 	return nil
 }
@@ -887,7 +888,7 @@ func (m *Multipart) UnmarshalBinary(raw []byte) error {
 
 	m.Remaining = raw[0] >> 4
 	m.Type = PayloadType(raw[0] & 0x0F)
-	m.Data = raw[1:]
+	m.Data = slices.Clone(raw[1:])
 
 	return nil
 }
@@ -915,7 +916,7 @@ func (rp *RawPayload) Length() int {
 
 // MarshalBinary returns the raw payload as bytes.
 func (rp *RawPayload) MarshalBinary() ([]byte, error) {
-	return rp.Data, nil
+	return slices.Clone(rp.Data), nil
 }
 
 // PayloadType returns the raw payload type.
@@ -925,6 +926,6 @@ func (rp *RawPayload) PayloadType() PayloadType {
 
 // UnmarshalBinary sets the raw payload data to bytes.
 func (rp *RawPayload) UnmarshalBinary(b []byte) error {
-	rp.Data = b
+	rp.Data = slices.Clone(b)
 	return nil
 }
