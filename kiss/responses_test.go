@@ -9,6 +9,7 @@ package kiss
 import (
 	"errors"
 	"testing"
+	"time"
 
 	"go.jamescun.com/meshcore"
 
@@ -22,6 +23,54 @@ func TestUnmarshalResponse(t *testing.T) {
 		expected Response
 		err      error
 	}{
+		{
+			"Airtime",
+			[]byte{0x8F, 0x30, 0x75, 0x00, 0x00},
+			&Airtime{Time: 30 * time.Second},
+			nil,
+		},
+		{
+			"Airtime/Short",
+			[]byte{0x8F, 0x30, 0x75, 0x00},
+			nil,
+			errors.New("Airtime: invalid response length: needed 4 bytes, got 3"),
+		},
+		{
+			"Battery",
+			[]byte{0x93, 0x12, 0x00},
+			&Battery{Level: 18},
+			nil,
+		},
+		{
+			"Battery/Short",
+			[]byte{0x93, 0x12},
+			nil,
+			errors.New("Battery: invalid response length: needed 2 bytes, got 1"),
+		},
+		{
+			"ChannelBusy",
+			[]byte{0x8E, 0x01},
+			&ChannelBusy{Busy: true},
+			nil,
+		},
+		{
+			"ChannelBusy/Short",
+			[]byte{0x8E},
+			nil,
+			errors.New("ChannelBusy: invalid response length: needed 1 byte, got 0"),
+		},
+		{
+			"CurrentRSSI",
+			[]byte{0x8D, 0x34},
+			&CurrentRSSI{RSSI: 52},
+			nil,
+		},
+		{
+			"CurrentRSSI/Short",
+			[]byte{0x8D},
+			nil,
+			errors.New("CurrentRSSI: invalid response length: needed 1 byte, got 0"),
+		},
 		{
 			"Decrypted",
 			[]byte{0x86, 0x12},
@@ -113,6 +162,30 @@ func TestUnmarshalResponse(t *testing.T) {
 			errors.New("Identity: invalid response length: needed 32 bytes, got 13"),
 		},
 		{
+			"MCUTemp",
+			[]byte{0x94, 0x12, 0x00},
+			&MCUTemp{Temp: 1.8},
+			nil,
+		},
+		{
+			"MCUTemp/Short",
+			[]byte{0x94, 0x12},
+			nil,
+			errors.New("MCUTemp: invalid response length: needed 2 bytes, got 1"),
+		},
+		{
+			"NoiseFloor",
+			[]byte{0x90, 0x12, 0x00},
+			&NoiseFloor{Floor: 18},
+			nil,
+		},
+		{
+			"NoiseFloor/Short",
+			[]byte{0x90, 0x12},
+			nil,
+			errors.New("NoiseFloor: invalid response length: needed 2 bytes, got 1"),
+		},
+		{
 			"Radio",
 			[]byte{
 				0x8B, 0x50, 0x51, 0xD5, 0x33, 0x24, 0xF4, 0x00, 0x00, 0x05,
@@ -196,6 +269,24 @@ func TestUnmarshalResponse(t *testing.T) {
 			errors.New("Signature: invalid response length: needed 1 byte, got 0"),
 		},
 		{
+			"Stats",
+			[]byte{
+				0x92, 0x49, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xC4,
+				0x00, 0x00, 0x00,
+			},
+			&Stats{
+				Rx:     841,
+				Errors: 196,
+			},
+			nil,
+		},
+		{
+			"Stats/Short",
+			[]byte{0x92, 0x49, 0x03, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00},
+			nil,
+			errors.New("Stats: invalid response length: needed 12 bytes, got 8"),
+		},
+		{
 			"TxDone",
 			[]byte{0xF8, 0x01},
 			&TxDone{OK: true},
@@ -206,6 +297,18 @@ func TestUnmarshalResponse(t *testing.T) {
 			[]byte{0xF8},
 			nil,
 			errors.New("TxDone: invalid response length: needed 1 byte, got 0"),
+		},
+		{
+			"TxPower",
+			[]byte{0x8C, 0x09},
+			&TxPower{Power: 9},
+			nil,
+		},
+		{
+			"TxPower/Short",
+			[]byte{0x8C},
+			nil,
+			errors.New("TxPower: invalid response length: needed 1 byte, got 0"),
 		},
 		{
 			"Version",

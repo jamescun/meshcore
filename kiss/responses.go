@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"go.jamescun.com/meshcore"
 )
@@ -53,6 +54,14 @@ func UnmarshalResponse(raw []byte) (Response, error) {
 	var res Response
 
 	switch rt {
+	case ResponseAirtime:
+		res = new(Airtime)
+	case ResponseBattery:
+		res = new(Battery)
+	case ResponseChannelBusy:
+		res = new(ChannelBusy)
+	case ResponseCurrentRSSI:
+		res = new(CurrentRSSI)
 	case ResponseDecrypted:
 		res = new(Decrypted)
 	case ResponseEncrypted:
@@ -63,6 +72,10 @@ func UnmarshalResponse(raw []byte) (Response, error) {
 		res = new(Hash)
 	case ResponseIdentity:
 		res = new(Identity)
+	case ResponseMCUTemp:
+		res = new(MCUTemp)
+	case ResponseNoiseFloor:
+		res = new(NoiseFloor)
 	case ResponseRadio:
 		res = new(Radio)
 	case ResponseRandom:
@@ -73,8 +86,12 @@ func UnmarshalResponse(raw []byte) (Response, error) {
 		res = new(SharedSecret)
 	case ResponseSignature:
 		res = new(Signature)
+	case ResponseStats:
+		res = new(Stats)
 	case ResponseTxDone:
 		res = new(TxDone)
+	case ResponseTxPower:
+		res = new(TxPower)
 	case ResponseVersion:
 		res = new(Version)
 
@@ -88,6 +105,104 @@ func UnmarshalResponse(raw []byte) (Response, error) {
 	}
 
 	return res, nil
+}
+
+// Airtime is the [Response] to [RequestGetAirtime].
+//
+// References:
+//   - https://docs.meshcore.io/kiss_modem_protocol/#airtime-airtime-response
+type Airtime struct {
+	// Time is the estimated radio airtime.
+	Time time.Duration
+}
+
+// ResponseType returns the [ResponseType] contained in the response.
+func (a *Airtime) ResponseType() ResponseType {
+	return ResponseAirtime
+}
+
+// UnmarshalBinary unmarshals Airtime from bytes.
+//
+// It must be given exactly 4 bytes.
+func (a *Airtime) UnmarshalBinary(raw []byte) error {
+	if len(raw) != 4 {
+		return fmt.Errorf("%w: needed 4 bytes, got %d", ErrResponseLength, len(raw))
+	}
+
+	a.Time = time.Duration(binary.LittleEndian.Uint32(raw)) * time.Millisecond
+	return nil
+}
+
+// Battery is the [Response] to [RequestGetBattery].
+//
+// References:
+//   - https://docs.meshcore.io/kiss_modem_protocol/#battery-battery-response
+type Battery struct {
+	// Level is the charge of the device battery in mV.
+	Level uint16
+}
+
+// ResponseType returns the [ResponseType] contained in the response.
+func (b *Battery) ResponseType() ResponseType {
+	return ResponseBattery
+}
+
+// UnmarshalBinary unmarshals Battery from bytes.
+//
+// It must be given exactly 2 bytes.
+func (b *Battery) UnmarshalBinary(raw []byte) error {
+	if len(raw) != 2 {
+		return fmt.Errorf("%w: needed 2 bytes, got %d", ErrResponseLength, len(raw))
+	}
+
+	b.Level = binary.LittleEndian.Uint16(raw)
+	return nil
+}
+
+// ChannelBusy is the [Response] to [RequestIsChannelBusy].
+type ChannelBusy struct {
+	// Busy is true if the radio channel is currently busy.
+	Busy bool
+}
+
+// ResponseType returns the [ResponseType] contained in the response.
+func (cb *ChannelBusy) ResponseType() ResponseType {
+	return ResponseChannelBusy
+}
+
+// UnmarshalBinary unmarshals ChannelBusy from bytes.
+//
+// It must be given exactly 1 byte.
+func (cb *ChannelBusy) UnmarshalBinary(raw []byte) error {
+	if len(raw) != 1 {
+		return fmt.Errorf("%w: needed 1 byte, got %d", ErrResponseLength, len(raw))
+	}
+
+	cb.Busy = raw[0] != 0
+	return nil
+}
+
+// CurrentRSSI is the [Response] to [RequestGetCurrentRSSI].
+type CurrentRSSI struct {
+	// RSSI is the current observed RSSI in dBm.
+	RSSI int8
+}
+
+// ResponseType returns the [ResponseType] contained in the response.
+func (c *CurrentRSSI) ResponseType() ResponseType {
+	return ResponseCurrentRSSI
+}
+
+// UnmarshalBinary unmarshals CurrentRSSI from bytes.
+//
+// It must be given exactly 1 byte.
+func (c *CurrentRSSI) UnmarshalBinary(raw []byte) error {
+	if len(raw) != 1 {
+		return fmt.Errorf("%w: needed 1 byte, got %d", ErrResponseLength, len(raw))
+	}
+
+	c.RSSI = int8(raw[0]) //nolint
+	return nil
 }
 
 // Decrypted is the [Response] to [RequestDecryptData].
@@ -220,6 +335,58 @@ func (i *Identity) UnmarshalBinary(raw []byte) error {
 	}
 
 	copy(i.PublicKey[:], raw)
+	return nil
+}
+
+// MCUTemp is the [Response] to [RequestGetMCUTemp].
+//
+// References:
+//   - https://docs.meshcore.io/kiss_modem_protocol/#mcu-temperature-mcutemp-response
+type MCUTemp struct {
+	// Temp is the temperature of the device.
+	Temp float64
+}
+
+// ResponseType returns the [ResponseType] contained in the response.
+func (mt *MCUTemp) ResponseType() ResponseType {
+	return ResponseMCUTemp
+}
+
+// UnmarshalBinary unmarshals MCUTemp from bytes.
+//
+// It must be given exactly 2 bytes.
+func (mt *MCUTemp) UnmarshalBinary(raw []byte) error {
+	if len(raw) != 2 {
+		return fmt.Errorf("%w: needed 2 bytes, got %d", ErrResponseLength, len(raw))
+	}
+
+	mt.Temp = float64(int16(binary.LittleEndian.Uint16(raw))) / 10 //nolint
+	return nil
+}
+
+// NoiseFloor is the [Response] to [RequestGetNoiseFloor].
+//
+// References:
+//   - https://docs.meshcore.io/kiss_modem_protocol/#noise-floor-noisefloor-response
+type NoiseFloor struct {
+	// Floor is the radio noise floor in dBm.
+	Floor int16
+}
+
+// ResponseType returns the [ResponseType] contained in the response.
+func (nf *NoiseFloor) ResponseType() ResponseType {
+	return ResponseNoiseFloor
+}
+
+// UnmarshalBinary unmarshals NoiseFloor from bytes.
+//
+// It must be given exactly 2 bytes.
+func (nf *NoiseFloor) UnmarshalBinary(raw []byte) error {
+	if len(raw) != 2 {
+		return fmt.Errorf("%w: needed 2 bytes, got %d", ErrResponseLength, len(raw))
+	}
+
+	nf.Floor = int16(binary.LittleEndian.Uint16(raw)) //nolint
 	return nil
 }
 
@@ -360,6 +527,41 @@ func (s *Signature) UnmarshalBinary(raw []byte) error {
 	return nil
 }
 
+// Stats is the [Response] to [RequestGetStats].
+//
+// References:
+//   - https://docs.meshcore.io/kiss_modem_protocol/#stats-stats-response
+type Stats struct {
+	// Rx is the number of packets received.
+	Rx uint32
+
+	// Tx is the number of packets transmitted.
+	Tx uint32
+
+	// Errors are the number of receiver errors.
+	Errors uint32
+}
+
+// ResponseType returns the [ResponseType] contained in the response.
+func (s *Stats) ResponseType() ResponseType {
+	return ResponseStats
+}
+
+// UnmarshalBinary unmarshals Stats from bytes.
+//
+// It must be given exactly 12 byte.
+func (s *Stats) UnmarshalBinary(raw []byte) error {
+	if len(raw) != 12 {
+		return fmt.Errorf("%w: needed 12 bytes, got %d", ErrResponseLength, len(raw))
+	}
+
+	s.Rx = binary.LittleEndian.Uint32(raw)
+	s.Tx = binary.LittleEndian.Uint32(raw[4:])
+	s.Errors = binary.LittleEndian.Uint32(raw[8:])
+
+	return nil
+}
+
 // TxDone is the unsolicited [Response] sent after a MeshCore packet is
 // transmitted.
 type TxDone struct {
@@ -381,6 +583,29 @@ func (td *TxDone) UnmarshalBinary(raw []byte) error {
 	}
 
 	td.OK = raw[0] != 0
+	return nil
+}
+
+// TxPower is the [Response] to [RequestSetTxPower] and [RequestGetTxPower].
+type TxPower struct {
+	// Power is the transmit power in dBm.
+	Power uint8
+}
+
+// ResponseType returns the [ResponseType] contained in the response.
+func (tp *TxPower) ResponseType() ResponseType {
+	return ResponseTxPower
+}
+
+// UnmarshalBinary unmarshals TxPower from bytes.
+//
+// It must be given exactly 1 byte.
+func (tp *TxPower) UnmarshalBinary(raw []byte) error {
+	if len(raw) != 1 {
+		return fmt.Errorf("%w: needed 1 byte, got %d", ErrResponseLength, len(raw))
+	}
+
+	tp.Power = raw[0]
 	return nil
 }
 
