@@ -88,3 +88,18 @@ func main() {
 	}
 }
 ```
+
+
+## Tools
+
+### meshwatch
+
+![meshwatch](docs/img/meshwatch.png)
+
+```sh
+go install go.jamescun.com/meshcore/cmd/meshwatch@latest
+```
+
+meshwatch is a command-line utility that connects to a device running the [MeshCore KISS Radio Modem](https://blog.meshcore.io/2026/08/27/kiss-modem-intro) firmware, and decodes and logs every MeshCore packet observed.
+
+[Read More](cmd/meshwatch/README.md).

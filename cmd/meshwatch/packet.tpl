@@ -1,0 +1,13 @@
+
+->> {{ fg "cyan" }}{{ .Packet.Route }}:{{ reset }} {{ bold }}{{ fg "green" }}{{ .Type }}{{ reset }}{{ if .Packet.ScopeCode }} {{ faint }}scope={{ reset }}0x{{ .Packet.ScopeCode | hex }}{{ end }} {{ faint }}SNR={{ reset }}{{ ink .SNR }}{{ printf "%.2f" .SNR }}{{ reset }} {{ faint }}RSSI={{ reset }}{{ .RSSI }} {{ faint }}v{{ .Packet.Version }} @{{ reset }} {{ .At.Format "15:04:05" }}
+    {{ faint }}Path ({{ .Packet.Hash }}-byte):{{ reset }} {{ range $i, $hop := .Packet.Hops }}{{ if $i }} -> {{ end }}{{ bold }}0x{{ $hop }}{{ reset }}{{ end }}
+{{ if eq .Type "advert" }}
+    {{ bold }}{{ .Packet.Payload.AppData.Type | title }}:{{ reset }}{{ if .Packet.Payload.AppData.Name }} {{ italic }}{{ fg "yellow" }}"{{ .Packet.Payload.AppData.Name}}"{{ reset }}{{ end }} {{ faint }}@{{ reset }} {{ .Packet.Payload.Timestamp.Format "2006-01-02T15:04:05Z07:00" }} {{ faint }}(drift {{ .Packet.Payload.Timestamp | until }}){{ reset }}
+    {{ faint }}Public Key:{{ reset }} {{ .Packet.Payload.PublicKey }}
+{{ if .Packet.Payload.AppData.Latitude }}    {{ faint }}Location:{{ reset }} {{ printf "%f.5" .Packet.Payload.AppData.Latitude }} / {{ printf "%f.5" .Packet.Payload.AppData.Longitude }}
+{{ end -}}
+{{ else if eq .Type "request" "response" "path" "message" }}
+    {{ faint }}Message:{{ reset }} {{ bold }}0x{{ .Packet.Payload.Src | hex }} -> 0x{{ .Packet.Payload.Dst | hex }}{{ reset }}
+    {{ faint }}Encrypted: length={{ reset }}{{ len .Packet.Payload.Data }} {{ faint }}mac={{ reset }}0x{{ .Packet.Payload.MAC | hex }}
+{{ dump 8 .Packet.Payload.Data -}}
+{{ end -}}

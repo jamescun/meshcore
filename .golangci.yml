@@ -63,6 +63,10 @@ linters:
     - source: ".+\\.Close()"
       linters: [ "errcheck", "gosec" ]
 
+    # allow forbidden code in executables.
+    - path: "main.go"
+      linters: [ "forbidigo" ]
+
 formatters:
   enable:
   - "gofumpt"
