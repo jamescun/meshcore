@@ -91,10 +91,12 @@ func (a *Advert) AppendBinary(b []byte) ([]byte, error) {
 	b = binary.LittleEndian.AppendUint32(b, uint32(a.Timestamp.Unix())) //nolint
 	b = append(b, a.Signature[:]...)
 
-	var err error
-	b, err = a.AppData.AppendBinary(b)
-	if err != nil {
-		return nil, fmt.Errorf("appdata: %w", err)
+	if a.AppData.Type != 0 {
+		var err error
+		b, err = a.AppData.AppendBinary(b)
+		if err != nil {
+			return nil, fmt.Errorf("appdata: %w", err)
+		}
 	}
 
 	return b, nil
@@ -102,7 +104,12 @@ func (a *Advert) AppendBinary(b []byte) ([]byte, error) {
 
 // Length returns the marshaled length of the payload.
 func (a *Advert) Length() int {
-	return 100 + a.AppData.Length()
+	length := 100
+	if a.AppData.Type != 0 {
+		length += a.AppData.Length()
+	}
+
+	return length
 }
 
 // MarshalBinary marshals the advert to bytes.
