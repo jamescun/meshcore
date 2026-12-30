@@ -3,7 +3,7 @@
     {{ faint }}Path ({{ .Packet.Hash }}-byte):{{ reset }} {{ range $i, $hop := .Packet.Hops }}{{ if $i }} -> {{ end }}{{ bold }}0x{{ $hop }}{{ reset }}{{ end }}
 {{ if eq .Type "advert" }}
     {{ bold }}{{ .Packet.Payload.AppData.Type | title }}:{{ reset }}{{ if .Packet.Payload.AppData.Name }} {{ italic }}{{ fg "yellow" }}"{{ .Packet.Payload.AppData.Name}}"{{ reset }}{{ end }} {{ faint }}@{{ reset }} {{ .Packet.Payload.Timestamp.Format "2006-01-02T15:04:05Z07:00" }} {{ faint }}(drift {{ .Packet.Payload.Timestamp | until }}){{ reset }}
-    {{ faint }}Public Key:{{ reset }} {{ .Packet.Payload.PublicKey }}
+    {{ faint }}Public Key:{{ reset }} {{ .Packet.Payload.PublicKey }} {{ if .Packet.Payload.Verified }}{{ fg "green" }}(verified){{ else }}{{ fg "red" }}(unverified){{ end }}{{ reset }}
 {{ if .Packet.Payload.AppData.Latitude }}    {{ faint }}Location:{{ reset }} {{ printf "%f.5" .Packet.Payload.AppData.Latitude }} / {{ printf "%f.5" .Packet.Payload.AppData.Longitude }}
 {{ end -}}
 {{ else if eq .Type "request" "response" "path" "message" }}
