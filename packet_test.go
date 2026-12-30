@@ -98,9 +98,9 @@ func TestPacket(t *testing.T) {
 					Hash:      3,
 					Hops:      []Hop{},
 					Payload: &Advert{
-						PublicKey: newPublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
+						PublicKey: MustParsePublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
 						Timestamp: time.Date(2026, 12, 28, 19, 44, 4, 0, time.UTC),
-						Signature: newSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
+						Signature: MustParseSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
 						AppData: AppData{
 							Type:      NodeChat,
 							Latitude:  58.989069,
@@ -140,7 +140,7 @@ func TestPacket(t *testing.T) {
 					},
 					Payload: &AnonRequest{
 						Dst:       0x52,
-						PublicKey: newPublicKey("c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b"),
+						PublicKey: MustParsePublicKey("c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b"),
 						MAC:       [2]byte{0x1B, 0x0D},
 						Data: []byte{
 							0x02, 0x20, 0xD6, 0x0F, 0xDF, 0xB4, 0x7A, 0x50,
@@ -172,7 +172,7 @@ func TestPacket(t *testing.T) {
 							Type:      NodeRepeater,
 							SNR:       -8.5,
 							Tag:       1052472260,
-							PublicKey: newPublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
+							PublicKey: MustParsePublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
 						},
 					},
 				},
@@ -586,9 +586,9 @@ func TestPacket(t *testing.T) {
 					Hash:      3,
 					Hops:      []Hop{},
 					Payload: &Advert{
-						PublicKey: newPublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
+						PublicKey: MustParsePublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
 						Timestamp: time.Date(2026, 12, 28, 19, 44, 4, 0, time.UTC),
-						Signature: newSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
+						Signature: MustParseSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
 						AppData: AppData{
 							Type:      NodeChat,
 							Latitude:  58.989069,
@@ -621,7 +621,7 @@ func TestPacket(t *testing.T) {
 					},
 					Payload: &AnonRequest{
 						Dst:       0x52,
-						PublicKey: newPublicKey("c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b"),
+						PublicKey: MustParsePublicKey("c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b"),
 						MAC:       [2]byte{0x1B, 0x0D},
 						Data: []byte{
 							0x02, 0x20, 0xD6, 0x0F, 0xDF, 0xB4, 0x7A, 0x50,
@@ -651,7 +651,7 @@ func TestPacket(t *testing.T) {
 							Type:      NodeRepeater,
 							SNR:       -8.5,
 							Tag:       1052472260,
-							PublicKey: newPublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
+							PublicKey: MustParsePublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
 						},
 					},
 				},

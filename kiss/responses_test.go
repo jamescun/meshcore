@@ -148,7 +148,7 @@ func TestUnmarshalResponse(t *testing.T) {
 				0x66, 0x5f, 0x42,
 			},
 			&Identity{
-				PublicKey: newPublicKey("bac902d01af0e2cf16fa8a1f8b62dafc1ebaee87cfcd8e05884c15e941665f42"),
+				PublicKey: meshcore.MustParsePublicKey("bac902d01af0e2cf16fa8a1f8b62dafc1ebaee87cfcd8e05884c15e941665f42"),
 			},
 			nil,
 		},
@@ -356,13 +356,4 @@ func TestUnmarshalResponse(t *testing.T) {
 			}
 		})
 	}
-}
-
-func newPublicKey(str string) meshcore.PublicKey {
-	key, err := meshcore.NewPublicKey(str)
-	if err != nil {
-		panic(err)
-	}
-
-	return key
 }

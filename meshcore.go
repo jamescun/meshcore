@@ -283,32 +283,6 @@ func (pt PayloadType) String() string {
 	}
 }
 
-// PublicKey is the fixed-length Ed25519 public key that identifies a node.
-type PublicKey [32]byte
-
-// NewPublicKey initializes a new [PublicKey] from a hex-encoded string.
-//
-// It must be given 64 bytes.
-func NewPublicKey(str string) (PublicKey, error) {
-	if len(str) != 64 {
-		return PublicKey{}, fmt.Errorf("needed 64 bytes, got %d", len(str))
-	}
-
-	key := PublicKey{}
-
-	_, err := hex.Decode(key[:], []byte(str))
-	if err != nil {
-		return key, err
-	}
-
-	return key, nil
-}
-
-// String returns the hex-encoded string representation of the public key.
-func (pk PublicKey) String() string {
-	return hex.EncodeToString(pk[:])
-}
-
 // RouteType is the type of mesh routing required by a packet.
 //
 // References:

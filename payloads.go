@@ -77,7 +77,7 @@ type Advert struct {
 
 	// Signature is the Ed25519 signature of the public key, timestamp and app
 	// data.
-	Signature [64]byte
+	Signature Signature
 
 	// AppData contains optional information about the node.
 	AppData AppData
@@ -146,6 +146,25 @@ func (a *Advert) UnmarshalBinary(raw []byte) error {
 	}
 
 	return nil
+}
+
+// UnsignedBytes returns the contents of the [Advert] relevant to signing for
+// generating the [Signature] or verifying [Advert.Signature].
+func (a *Advert) UnsignedBytes() ([]byte, error) {
+	unsigned := make([]byte, 0, a.Length()-64)
+
+	unsigned = append(unsigned, a.PublicKey[:]...)
+	unsigned = binary.LittleEndian.AppendUint32(unsigned, uint32(a.Timestamp.Unix())) //nolint
+
+	if a.AppData.Type != 0 {
+		var err error
+		unsigned, err = a.AppData.AppendBinary(unsigned)
+		if err != nil {
+			return nil, fmt.Errorf("appdata: %w", err)
+		}
+	}
+
+	return unsigned, nil
 }
 
 // AppData is contained within an [Advert] containing optional information

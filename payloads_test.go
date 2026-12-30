@@ -7,7 +7,6 @@
 package meshcore
 
 import (
-	"encoding/hex"
 	"errors"
 	"testing"
 	"time"
@@ -73,9 +72,9 @@ func TestAdvert(t *testing.T) {
 			{
 				"Advert",
 				&Advert{
-					PublicKey: newPublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
+					PublicKey: MustParsePublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
 					Timestamp: time.Date(2026, 12, 28, 19, 44, 4, 0, time.UTC),
-					Signature: newSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
+					Signature: MustParseSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
 				},
 				[]byte{
 					0x56, 0x86, 0x35, 0xA0, 0xBC, 0x6B, 0xC1, 0xED, 0x6A,
@@ -97,9 +96,9 @@ func TestAdvert(t *testing.T) {
 			{
 				"Advert/AppData",
 				&Advert{
-					PublicKey: newPublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
+					PublicKey: MustParsePublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
 					Timestamp: time.Date(2026, 12, 28, 19, 44, 4, 0, time.UTC),
-					Signature: newSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
+					Signature: MustParseSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
 					AppData: AppData{
 						Type:      NodeChat,
 						Latitude:  58.989069,
@@ -183,9 +182,9 @@ func TestAdvert(t *testing.T) {
 					0x09,
 				},
 				&Advert{
-					PublicKey: newPublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
+					PublicKey: MustParsePublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
 					Timestamp: time.Date(2026, 12, 28, 19, 44, 4, 0, time.UTC),
-					Signature: newSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
+					Signature: MustParseSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
 				},
 				nil,
 			},
@@ -209,9 +208,9 @@ func TestAdvert(t *testing.T) {
 					0x6F, 0x62,
 				},
 				&Advert{
-					PublicKey: newPublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
+					PublicKey: MustParsePublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
 					Timestamp: time.Date(2026, 12, 28, 19, 44, 4, 0, time.UTC),
-					Signature: newSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
+					Signature: MustParseSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
 					AppData: AppData{
 						Type:      NodeChat,
 						Latitude:  58.989069,
@@ -228,6 +227,83 @@ func TestAdvert(t *testing.T) {
 				target := new(Advert)
 
 				err := target.UnmarshalBinary(test.raw)
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("UnsignedBytes", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			advert   *Advert
+			expected []byte
+			err      error
+		}{
+			{
+				"Advert",
+				&Advert{
+					PublicKey: MustParsePublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
+					Timestamp: time.Date(2026, 12, 28, 19, 44, 4, 0, time.UTC),
+					Signature: MustParseSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
+				},
+				[]byte{
+					0x56, 0x86, 0x35, 0xA0, 0xBC, 0x6B, 0xC1, 0xED, 0x6A,
+					0xBC, 0x7A, 0x57, 0x14, 0x41, 0x47, 0x4C, 0x1A, 0x41,
+					0xD4, 0xE6, 0xB0, 0x38, 0x9F, 0xF0, 0x12, 0x60, 0xCA,
+					0xF5, 0x2E, 0xE8, 0x3E, 0x21, 0x04, 0xBC, 0x32, 0x6B,
+				},
+				nil,
+			},
+
+			{
+				"Advert/AppData",
+				&Advert{
+					PublicKey: MustParsePublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
+					Timestamp: time.Date(2026, 12, 28, 19, 44, 4, 0, time.UTC),
+					Signature: MustParseSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
+					AppData: AppData{
+						Type:      NodeChat,
+						Latitude:  58.989069,
+						Longitude: -2.939651,
+						Name:      "MM0RDD Bob",
+					},
+				},
+				[]byte{
+					0x56, 0x86, 0x35, 0xA0, 0xBC, 0x6B, 0xC1, 0xED, 0x6A,
+					0xBC, 0x7A, 0x57, 0x14, 0x41, 0x47, 0x4C, 0x1A, 0x41,
+					0xD4, 0xE6, 0xB0, 0x38, 0x9F, 0xF0, 0x12, 0x60, 0xCA,
+					0xF5, 0x2E, 0xE8, 0x3E, 0x21, 0x04, 0xBC, 0x32, 0x6B,
+					0x91, 0x0D, 0x1A, 0x84, 0x03, 0xFD, 0x24, 0xD3, 0xFF,
+					0x4D, 0x4D, 0x30, 0x52, 0x44, 0x44, 0x20, 0x42, 0x6F,
+					0x62,
+				},
+
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.advert.UnsignedBytes()
 				if test.err == nil {
 					if err != nil {
 						t.Fatal("unexpected error:", err)
@@ -365,7 +441,7 @@ func TestAnonRequest(t *testing.T) {
 				"AnonRequest",
 				&AnonRequest{
 					Dst:       0x52,
-					PublicKey: newPublicKey("c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b"),
+					PublicKey: MustParsePublicKey("c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b"),
 					MAC:       [2]byte{0x1B, 0x0D},
 					Data: []byte{
 						0x02, 0x20, 0xD6, 0x0F, 0xDF, 0xB4, 0x7A, 0x50, 0xC9,
@@ -434,7 +510,7 @@ func TestAnonRequest(t *testing.T) {
 				},
 				&AnonRequest{
 					Dst:       0x52,
-					PublicKey: newPublicKey("c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b"),
+					PublicKey: MustParsePublicKey("c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b"),
 					MAC:       [2]byte{0x1B, 0x0D},
 					Data: []byte{
 						0x02, 0x20, 0xD6, 0x0F, 0xDF, 0xB4, 0x7A, 0x50, 0xC9,
@@ -490,7 +566,7 @@ func TestControl(t *testing.T) {
 						Type:      NodeRepeater,
 						SNR:       -8.5,
 						Tag:       1052472260,
-						PublicKey: newPublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
+						PublicKey: MustParsePublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
 					},
 				},
 				[]byte{
@@ -553,7 +629,7 @@ func TestControl(t *testing.T) {
 						Type:      NodeRepeater,
 						SNR:       -8.5,
 						Tag:       1052472260,
-						PublicKey: newPublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
+						PublicKey: MustParsePublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
 					},
 				},
 				nil,
@@ -604,7 +680,7 @@ func TestDiscoverResponse(t *testing.T) {
 					Type:      NodeRepeater,
 					SNR:       -8.5,
 					Tag:       1052472260,
-					PublicKey: newPublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
+					PublicKey: MustParsePublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
 				},
 				[]byte{
 					0x92, 0xDE, 0xC4, 0x73, 0xBB, 0x3E, 0xCE, 0x2D, 0xDE, 0xC0,
@@ -622,7 +698,7 @@ func TestDiscoverResponse(t *testing.T) {
 					SNR:       -8.5,
 					Tag:       1052472260,
 					Prefix:    true,
-					PublicKey: newPublicKey("ce2ddec0963aeed3000000000000000000000000000000000000000000000000"),
+					PublicKey: MustParsePublicKey("ce2ddec0963aeed3000000000000000000000000000000000000000000000000"),
 				},
 				[]byte{
 					0x92, 0xDE, 0xC4, 0x73, 0xBB, 0x3E, 0xCE, 0x2D, 0xDE, 0xC0,
@@ -682,7 +758,7 @@ func TestDiscoverResponse(t *testing.T) {
 					Type:      NodeRepeater,
 					SNR:       -8.5,
 					Tag:       1052472260,
-					PublicKey: newPublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
+					PublicKey: MustParsePublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
 				},
 				nil,
 			},
@@ -698,7 +774,7 @@ func TestDiscoverResponse(t *testing.T) {
 					SNR:       -8.5,
 					Tag:       1052472260,
 					Prefix:    true,
-					PublicKey: newPublicKey("ce2ddec0963aeed3000000000000000000000000000000000000000000000000"),
+					PublicKey: MustParsePublicKey("ce2ddec0963aeed3000000000000000000000000000000000000000000000000"),
 				},
 				nil,
 			},
@@ -1250,24 +1326,4 @@ func TestGroupMessage(t *testing.T) {
 			})
 		}
 	})
-}
-
-func newPublicKey(str string) PublicKey {
-	key, err := NewPublicKey(str)
-	if err != nil {
-		panic(err)
-	}
-
-	return key
-}
-
-func newSignature(str string) [64]byte {
-	sig := [64]byte{}
-
-	_, err := hex.Decode(sig[:], []byte(str))
-	if err != nil {
-		panic(err)
-	}
-
-	return sig
 }
