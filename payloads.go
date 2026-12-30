@@ -30,7 +30,11 @@ type Payload interface {
 
 // UnmarshalPayload unmarshals a [Payload] from raw bytes, configured by the
 // given [PayloadType] contained within the outer [Packet].
-func UnmarshalPayload(pt PayloadType, raw []byte) (Payload, error) {
+//
+// If the payload is the [PayloadRequest], [PayloadResponse], [PayloadPath] or
+// [PayloadMessage] type, the encrypted or unencrypted payload type can be
+// returned.
+func UnmarshalPayload(pt PayloadType, encrypted bool, raw []byte) (Payload, error) {
 	var payload Payload
 
 	switch pt {
@@ -50,7 +54,23 @@ func UnmarshalPayload(pt PayloadType, raw []byte) (Payload, error) {
 		payload = new(Multipart)
 
 	case PayloadRequest, PayloadResponse, PayloadPath, PayloadMessage:
-		payload = &Encrypted{Type: pt}
+		if encrypted {
+			payload = &Encrypted{Type: pt}
+		} else {
+			switch pt {
+			case PayloadRequest:
+				payload = &Request{}
+			case PayloadResponse:
+				payload = &Response{}
+			case PayloadPath:
+				payload = &Path{}
+			case PayloadMessage:
+				payload = &Message{}
+
+			default:
+				payload = &RawPayload{Type: pt}
+			}
+		}
 
 	default:
 		payload = &RawPayload{Type: pt}

@@ -199,6 +199,36 @@ func (h *Hop) UnmarshalBinary(b []byte) error {
 	return nil
 }
 
+// MessageType is the type of plaintext message contained within a [Message].
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#plain-text-message
+type MessageType uint8
+
+// Constants for [MessageType].
+const (
+	MessageText MessageType = iota
+	MessageCommandData
+	MessageSignedText
+	MessageCommand
+)
+
+func (mt MessageType) String() string {
+	switch mt {
+	case MessageText:
+		return "text"
+	case MessageCommandData:
+		return "command_data"
+	case MessageSignedText:
+		return "signed_text"
+	case MessageCommand:
+		return "command"
+
+	default:
+		return "unknown"
+	}
+}
+
 // NodeType is the type of node connected to the network.
 type NodeType uint8
 
@@ -280,6 +310,48 @@ func (pt PayloadType) String() string {
 
 	default:
 		return "reserved"
+	}
+}
+
+// RequestType is the type of plaintext request contained within a [Request].
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#request
+type RequestType uint8
+
+// Constants for [RequestType].
+const (
+	RequestGetStats RequestType = 1 + iota
+	RequestKeepAlive
+	RequestGetTelemetry
+	RequestGetSensor
+	RequestGetACL
+	RequestGetNeighbors
+	RequestSubscribe
+	RequestUnsubscribe
+)
+
+func (rt RequestType) String() string {
+	switch rt {
+	case RequestGetStats:
+		return "get_stats"
+	case RequestKeepAlive:
+		return "keep_alive"
+	case RequestGetTelemetry:
+		return "get_telemetry"
+	case RequestGetSensor:
+		return "get_sensor"
+	case RequestGetACL:
+		return "get_acl"
+	case RequestGetNeighbors:
+		return "get_neighbors"
+	case RequestSubscribe:
+		return "subscribe"
+	case RequestUnsubscribe:
+		return "unsubscribe"
+
+	default:
+		return fmt.Sprintf("request(%d)", rt)
 	}
 }
 

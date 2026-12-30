@@ -1,0 +1,272 @@
+// Copyright 2026 James Cunningham
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Use of this source code is governed by a BSD-style license that can be found
+// in the LICENSE file or at https://opensource.org/license/BSD-3-clause
+
+package meshcore
+
+import (
+	"encoding/binary"
+	"fmt"
+	"slices"
+	"time"
+)
+
+// Message contains a plaintext message exchanged between two nodes.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#plain-text-message
+type Message struct {
+	// Timestamp is the time the message was sent at, relative to the sending
+	// node's clock.
+	Timestamp time.Time
+
+	// Type is the type of plaintext message.
+	Type MessageType
+
+	// Attempt is the number of attempts to send this message, up to 4.
+	Attempt uint8
+
+	// Content is the plaintext message itself.
+	Content string
+}
+
+// AppendBinary appends the plaintext message to bytes.
+func (m *Message) AppendBinary(b []byte) ([]byte, error) {
+	b = binary.LittleEndian.AppendUint32(b, uint32(m.Timestamp.Unix())) //nolint
+	b = append(b, uint8(m.Type<<2)|m.Attempt&0x03)
+	b = append(b, m.Content...)
+
+	return b, nil
+}
+
+// Length returns the marshaled length of the plaintext message.
+func (m *Message) Length() int {
+	return 5 + len(m.Content)
+}
+
+// MarshalBinary marshals the plaintext message to bytes.
+func (m *Message) MarshalBinary() ([]byte, error) {
+	return m.AppendBinary(make([]byte, 0, m.Length()))
+}
+
+// PayloadType is the [PayloadType] of the outer [Payload] that carries this
+// message.
+func (m *Message) PayloadType() PayloadType {
+	return PayloadMessage
+}
+
+// UnmarshalBinary unmarshals the plaintext message from bytes.
+//
+// It must be given at least 5 bytes.
+func (m *Message) UnmarshalBinary(raw []byte) error {
+	if len(raw) < 5 {
+		return fmt.Errorf("needed at least 5 bytes, got %d", len(raw))
+	}
+
+	m.Timestamp = time.Unix(int64(binary.LittleEndian.Uint32(raw)), 0)
+	m.Type = MessageType(raw[4] >> 2)
+	m.Attempt = raw[4] & 0x03
+	m.Content = string(raw[5:])
+
+	return nil
+}
+
+// Path contains a plaintext returned path, describing the route the original
+// path request took.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#returned-path
+type Path struct {
+	// Hops are the 1-byte hashes of each hop the original path request took.
+	Hops []Hop
+
+	// Extra optionally contains a bundled payload included with the returned
+	// path.
+	Extra Payload
+}
+
+// AppendBinary appends the plaintext path to bytes.
+func (p *Path) AppendBinary(b []byte) ([]byte, error) {
+	hops := len(p.Hops)
+	if hops > MaxHops {
+		return nil, fmt.Errorf("%w, maximum %d, got %d", ErrTooManyHops, MaxHops, len(p.Hops))
+	}
+
+	b = append(b, uint8(hops))
+
+	for i, hop := range p.Hops {
+		if hop.len == 0 {
+			return nil, fmt.Errorf("%w %d: zero hop", ErrInvalidHop, i)
+		}
+
+		b = append(b, hop.hash[0])
+	}
+
+	if p.Extra != nil {
+		b = append(b, uint8(p.Extra.PayloadType()))
+
+		var err error
+		b, err = p.Extra.AppendBinary(b)
+		if err != nil {
+			return nil, fmt.Errorf("extra: %w", err)
+		}
+	}
+
+	return b, nil
+}
+
+// Length returns the marshaled length of the plaintext returned path.
+func (p *Path) Length() int {
+	length := 1 + len(p.Hops)
+	if p.Extra != nil {
+		length += 1 + p.Extra.Length()
+	}
+
+	return length
+}
+
+// MarshalBinary marshals the plaintext returned path to bytes.
+func (p *Path) MarshalBinary() ([]byte, error) {
+	return p.AppendBinary(make([]byte, 0, p.Length()))
+}
+
+// PayloadType is the [PayloadType] of the outer [Payload] that carries this
+// message.
+func (p *Path) PayloadType() PayloadType {
+	return PayloadPath
+}
+
+// UnmarshalBinary unmarshals the plaintext returned path from bytes.
+//
+// It must be given at least 1 byte.
+func (p *Path) UnmarshalBinary(raw []byte) error {
+	if len(raw) == 0 {
+		return fmt.Errorf("needed at least 1 byte, got 0")
+	}
+
+	hops := raw[0]
+	raw = raw[1:]
+
+	if len(raw) < int(hops) {
+		return fmt.Errorf("hops needed %d bytes, got %d", hops, len(raw))
+	}
+
+	p.Hops = make([]Hop, 0, hops)
+	for range hops {
+		p.Hops = append(p.Hops, Hop{len: 1, hash: [3]byte{raw[0]}})
+		raw = raw[1:]
+	}
+
+	if len(raw) != 0 {
+		var err error
+		p.Extra, err = UnmarshalPayload(PayloadType(raw[0]), false, raw[1:])
+		if err != nil {
+			return fmt.Errorf("extra: %w", err)
+		}
+	}
+
+	return nil
+}
+
+// Request contains a plaintext request sent from one node to another, after
+// which a [Response] is expected.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#request
+type Request struct {
+	// Timestamp is the time the request was sent at, relative to the sending
+	// node's clock.
+	Timestamp time.Time
+
+	// Type is the type of plaintext request.
+	Type RequestType
+
+	// Data is the plaintext body of the request.
+	Data []byte
+}
+
+// AppendBinary appends the plaintext request to bytes.
+func (r *Request) AppendBinary(b []byte) ([]byte, error) {
+	b = binary.LittleEndian.AppendUint32(b, uint32(r.Timestamp.Unix())) //nolint
+	b = append(b, uint8(r.Type))
+	b = append(b, r.Data...)
+
+	return b, nil
+}
+
+// Length returns the marshaled length of the plaintext request.
+func (r *Request) Length() int {
+	return 5 + len(r.Data)
+}
+
+// MarshalBinary marshals the plaintext request to bytes.
+func (r *Request) MarshalBinary() ([]byte, error) {
+	return r.AppendBinary(make([]byte, 0, r.Length()))
+}
+
+// PayloadType is the [PayloadType] of the outer [Payload] that carries this
+// message.
+func (r *Request) PayloadType() PayloadType {
+	return PayloadRequest
+}
+
+// UnmarshalBinary unmarshals the plaintext request path from bytes.
+//
+// It must be given at least 5 bytes.
+func (r *Request) UnmarshalBinary(raw []byte) error {
+	if len(raw) < 5 {
+		return fmt.Errorf("needed at least 5 bytes, got %d", len(raw))
+	}
+
+	r.Timestamp = time.Unix(int64(binary.LittleEndian.Uint32(raw)), 0)
+	r.Type = RequestType(raw[4])
+	r.Data = slices.Clone(raw[5:])
+
+	return nil
+}
+
+// Response contains a plaintext response sent in response to a [Request] from
+// one node to another.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#response
+type Response struct {
+	// Data is the plaintext body of the response.
+	Data []byte
+}
+
+// AppendBinary appends the plaintext response to bytes.
+func (r *Response) AppendBinary(b []byte) ([]byte, error) {
+	b = append(b, r.Data...)
+	return b, nil
+}
+
+// Length returns the marshaled length of the plaintext response.
+func (r *Response) Length() int {
+	return len(r.Data)
+}
+
+// MarshalBinary marshals the plaintext response to bytes.
+func (r *Response) MarshalBinary() ([]byte, error) {
+	return slices.Clone(r.Data), nil
+}
+
+// PayloadType is the [PayloadType] of the outer [Payload] that carries this
+// message.
+func (r *Response) PayloadType() PayloadType {
+	return PayloadResponse
+}
+
+// UnmarshalBinary unmarshals the plaintext response path from bytes.
+//
+// It must be given at least 1 byte.
+func (r *Response) UnmarshalBinary(raw []byte) error {
+	if len(raw) == 0 {
+		return fmt.Errorf("needed at least 1 byte, got 0")
+	}
+
+	r.Data = slices.Clone(raw)
+	return nil
+}

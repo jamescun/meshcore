@@ -36,7 +36,7 @@ func TestUnmarshalPayload(t *testing.T) {
 
 	for _, test := range tests {
 		t.Run(test.desc, func(t *testing.T) {
-			target, err := UnmarshalPayload(test.pt, test.raw)
+			target, err := UnmarshalPayload(test.pt, true, test.raw)
 			if test.err == nil {
 				if err != nil {
 					t.Fatal("unexpected error:", err)

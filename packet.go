@@ -228,7 +228,7 @@ func (p *Packet) UnmarshalBinary(raw []byte) error {
 	if rp, ok := p.Payload.(*RawPayload); ok {
 		err = rp.UnmarshalBinary(raw)
 	} else {
-		p.Payload, err = UnmarshalPayload(pt, raw)
+		p.Payload, err = UnmarshalPayload(pt, true, raw)
 	}
 
 	if err != nil {
