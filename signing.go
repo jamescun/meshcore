@@ -142,7 +142,13 @@ func (pk PublicKey) Verify(payload Signable, sig Signature) (bool, error) {
 		return false, err
 	}
 
-	return ed25519.Verify(pk[:], unsigned, sig[:]), nil
+	return pk.verify(unsigned, sig), nil
+}
+
+// verify returns true if the given [Signature] is valid for an arbitrary
+// unsigned payload.
+func (pk PublicKey) verify(unsigned []byte, sig Signature) bool {
+	return ed25519.Verify(pk[:], unsigned, sig[:])
 }
 
 // Signable is implemented by [Payload] which require some or all of their

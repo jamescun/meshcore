@@ -217,6 +217,7 @@ func TestAdvert(t *testing.T) {
 						Longitude: -2.939651,
 						Name:      "MM0RDD Bob",
 					},
+					Verified: true,
 				},
 				nil,
 			},

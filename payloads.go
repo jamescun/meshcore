@@ -81,6 +81,12 @@ type Advert struct {
 
 	// AppData contains optional information about the node.
 	AppData AppData
+
+	// Verified is true if the if [Advert.Signature] can be verified using
+	// [Advert.PublicKey].
+	//
+	// Note: only set during unmarshaling, ignored during marshaling.
+	Verified bool
 }
 
 // AppendBinary appends the advert to bytes.
@@ -144,6 +150,13 @@ func (a *Advert) UnmarshalBinary(raw []byte) error {
 			return fmt.Errorf("appdata: %w", err)
 		}
 	}
+
+	// trim the signature from the raw payload, and use the existing payload to
+	// verify the signature.
+	copy(raw[36:], raw[100:])
+	raw = raw[:len(raw)-64]
+
+	a.Verified = a.PublicKey.verify(raw, a.Signature)
 
 	return nil
 }
