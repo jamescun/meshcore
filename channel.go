@@ -202,6 +202,12 @@ func (cs Channels) GetByHash(hash byte) (result []Channel) {
 // GetByName returns the first [Channel] with the given channel name, or false
 // if not found.
 func (cs Channels) GetByName(name string) (Channel, bool) {
+	if len(name) == 0 {
+		return Channel{}, false
+	} else if name[0] != '#' {
+		name = "#" + name
+	}
+
 	for _, c := range cs {
 		if c.name == name {
 			return c, true
