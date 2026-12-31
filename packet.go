@@ -7,7 +7,6 @@
 package meshcore
 
 import (
-	"encoding/binary"
 	"errors"
 	"fmt"
 )
@@ -58,9 +57,10 @@ type Packet struct {
 	// Route is the type of mesh routing required by the packet.
 	Route RouteType
 
-	// ScopeCode is set on [RouteTransportFlood] and [RouteTransportDirect]
-	// packets and calculated from the region scope.
-	ScopeCode uint16
+	// Scope is set on [RouteTransportFlood] and [RouteTransportDirect]
+	// packets and calculated from the region scope. Other route types, this is
+	// not set.
+	Scope Scope
 
 	// Hash is the size of the path hash, either 1, 2 or 3, in bytes.
 	Hash uint8
@@ -114,7 +114,7 @@ func (p *Packet) AppendBinary(b []byte) ([]byte, error) {
 	b = append(b, (version<<6)|(uint8(pt&0x0F)<<2)|uint8(p.Route&0x03))
 
 	if p.Route == RouteTransportFlood || p.Route == RouteTransportDirect {
-		b = binary.LittleEndian.AppendUint16(b, p.ScopeCode)
+		b = append(b, p.Scope[0], p.Scope[1])
 		b = append(b, 0x00, 0x00)
 	}
 
@@ -193,7 +193,7 @@ func (p *Packet) UnmarshalBinary(raw []byte) error {
 			return fmt.Errorf("needed at least 6 bytes, got %d", len(raw))
 		}
 
-		p.ScopeCode = binary.LittleEndian.Uint16(raw[1:3])
+		p.Scope = Scope{raw[1], raw[2]}
 
 		// trim header and 4-byte transport codes for further unmarshaling.
 		raw = raw[5:]
@@ -238,4 +238,34 @@ func (p *Packet) UnmarshalBinary(raw []byte) error {
 	}
 
 	return nil
+}
+
+// cutPayload is a helper to skip the packet and return the payload type and a
+// slice of the raw packet containing only the payload.
+func cutPayload(raw []byte) (PayloadType, []byte, error) {
+	if len(raw) < 2 {
+		return 0, nil, fmt.Errorf("packet: needed at least 2 bytes, got %d", len(raw))
+	}
+
+	pt := PayloadType(raw[0]&0x3C) >> 2
+	route := RouteType(raw[0] & 0x03)
+	if route == RouteTransportFlood || route == RouteTransportDirect {
+		if len(raw) < 6 {
+			return 0, nil, fmt.Errorf("packet: needed at least 6 bytes, got %d", len(raw))
+		}
+
+		raw = raw[5:]
+	} else {
+		raw = raw[1:]
+	}
+
+	// calculate length of hops in packet.
+	hops := (raw[0] & 0x3F) * (((raw[0] & 0xC0) >> 6) + 1)
+	raw = raw[1:]
+
+	if len(raw) < int(hops) {
+		return 0, nil, fmt.Errorf("packet: %w: needed %d bytes, got %d", ErrInvalidHop, hops, len(raw))
+	}
+
+	return pt, raw[hops:], nil
 }

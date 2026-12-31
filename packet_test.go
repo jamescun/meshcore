@@ -70,10 +70,10 @@ func TestPacket(t *testing.T) {
 			{
 				"Ack",
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 64475,
-					Hash:      3,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0xDB, 0xFB},
+					Hash:    3,
 					Hops: Hops{
 						MustParseHop("B39770"),
 						MustParseHop("3B3C91"),
@@ -92,10 +92,10 @@ func TestPacket(t *testing.T) {
 			{
 				"Advert",
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 49235,
-					Hash:      3,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x53, 0xC0},
+					Hash:    3,
 					Payload: &Advert{
 						PublicKey: MustParsePublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
 						Timestamp: time.Date(2026, 12, 28, 19, 44, 4, 0, time.UTC),
@@ -130,10 +130,10 @@ func TestPacket(t *testing.T) {
 			{
 				"AnonRequest",
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 33299,
-					Hash:      3,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x13, 0x82},
+					Hash:    3,
 					Hops: Hops{
 						MustParseHop("AC2F0B"),
 					},
@@ -248,10 +248,10 @@ func TestPacket(t *testing.T) {
 			{
 				"GroupMessage",
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 19577,
-					Hash:      3,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x79, 0x4C},
+					Hash:    3,
 					Hops: Hops{
 						MustParseHop("E426C0"),
 					},
@@ -294,10 +294,10 @@ func TestPacket(t *testing.T) {
 			{
 				"Message",
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 46093,
-					Hash:      2,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x0D, 0xB4},
+					Hash:    2,
 					Hops: Hops{
 						MustParseHop("DC43"),
 						MustParseHop("1C5F"),
@@ -401,10 +401,10 @@ func TestPacket(t *testing.T) {
 			{
 				"Response",
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 17851,
-					Hash:      3,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0xBB, 0x45},
+					Hash:    3,
 					Payload: &Encrypted{
 						Type: PayloadResponse,
 						Dst:  0x5F,
@@ -542,10 +542,10 @@ func TestPacket(t *testing.T) {
 					0x3C, 0x91, 0x11, 0x60, 0x3B, 0xC0, 0xA1, 0x69, 0xFB,
 				},
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 64475,
-					Hash:      3,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0xDB, 0xFB},
+					Hash:    3,
 					Hops: Hops{
 						MustParseHop("B39770"),
 						MustParseHop("3B3C91"),
@@ -575,10 +575,10 @@ func TestPacket(t *testing.T) {
 					0x44, 0x20, 0x42, 0x6F, 0x62,
 				},
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 49235,
-					Hash:      3,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x53, 0xC0},
+					Hash:    3,
 					Payload: &Advert{
 						PublicKey: MustParsePublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
 						Timestamp: time.Date(2026, 12, 28, 19, 44, 4, 0, time.UTC),
@@ -607,10 +607,10 @@ func TestPacket(t *testing.T) {
 					0x7A, 0x50, 0xC9, 0xA7, 0x2A, 0xF5, 0xE1, 0x1E, 0x74, 0x33,
 				},
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 33299,
-					Hash:      3,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x13, 0x82},
+					Hash:    3,
 					Hops: Hops{
 						MustParseHop("AC2F0B"),
 					},
@@ -730,10 +730,10 @@ func TestPacket(t *testing.T) {
 					0x7B, 0x10, 0x74, 0x43, 0x71, 0x28, 0xBC, 0x0E,
 				},
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 19577,
-					Hash:      3,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x79, 0x4C},
+					Hash:    3,
 					Hops: Hops{
 						MustParseHop("E426C0"),
 					},
@@ -771,10 +771,10 @@ func TestPacket(t *testing.T) {
 					0x7F, 0x4E,
 				},
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 46093,
-					Hash:      2,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x0D, 0xB4},
+					Hash:    2,
 					Hops: Hops{
 						MustParseHop("DC43"),
 						MustParseHop("1C5F"),
@@ -880,10 +880,10 @@ func TestPacket(t *testing.T) {
 					0x6F, 0xAB, 0xBD, 0xD9,
 				},
 				&Packet{
-					Version:   1,
-					Route:     RouteTransportFlood,
-					ScopeCode: 17851,
-					Hash:      3,
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0xBB, 0x45},
+					Hash:    3,
 					Payload: &Encrypted{
 						Type: PayloadResponse,
 						Dst:  0x5F,
@@ -979,4 +979,95 @@ func TestPacket(t *testing.T) {
 			})
 		}
 	})
+}
+
+func TestCutPayload(t *testing.T) {
+	tests := []struct {
+		desc    string
+		raw     []byte
+		pt      PayloadType
+		payload []byte
+		err     error
+	}{
+		{"Nil", nil, 0, nil, errors.New("packet: needed at least 2 bytes, got 0")},
+		{"Empty", []byte{}, 0, nil, errors.New("packet: needed at least 2 bytes, got 0")},
+		{
+			"Short",
+			[]byte{0x3e},
+			0,
+			nil,
+			errors.New("packet: needed at least 2 bytes, got 1"),
+		},
+		{
+			"Short/Transport",
+			[]byte{0x0C, 0xDB, 0xFB},
+			0,
+			nil,
+			errors.New("packet: needed at least 6 bytes, got 3"),
+		},
+		{
+			"Short/Transport/Hops",
+			[]byte{
+				0x0C, 0xDB, 0xFB, 0x00, 0x00, 0x83, 0xB3, 0x97, 0x70, 0x3B,
+				0x3C, 0x91, 0x11,
+			},
+			0,
+			nil,
+			errors.New("packet: invalid hop: needed 9 bytes, got 7"),
+		},
+		{
+			"Ack",
+			[]byte{
+				0x0C, 0xDB, 0xFB, 0x00, 0x00, 0x83, 0xB3, 0x97, 0x70, 0x3B,
+				0x3C, 0x91, 0x11, 0x60, 0x3B, 0xC0, 0xA1, 0x69, 0xFB,
+			},
+			PayloadAck,
+			[]byte{0xC0, 0xA1, 0x69, 0xFB},
+			nil,
+		},
+		{
+			"Request",
+			[]byte{
+				0x02, 0x00, 0x3e, 0x96, 0xe8, 0x28, 0x48, 0x55, 0x03, 0xd1,
+				0xe9, 0x41, 0x47, 0x89, 0xe1, 0x5f, 0x3e, 0x6f, 0x32, 0x16,
+				0xc5, 0x49,
+			},
+			PayloadRequest,
+			[]byte{
+				0x3e, 0x96, 0xe8, 0x28, 0x48, 0x55, 0x03, 0xd1, 0xe9, 0x41,
+				0x47, 0x89, 0xe1, 0x5f, 0x3e, 0x6f, 0x32, 0x16, 0xc5, 0x49,
+			},
+			nil,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.desc, func(t *testing.T) {
+			pt, payload, err := cutPayload(test.raw)
+			if test.err == nil {
+				if err != nil {
+					t.Fatal("unexpected error:", err)
+				}
+
+				if test.pt != pt {
+					t.Errorf("expected payload %s, got %s", test.pt, pt)
+				}
+
+				if !cmp.Equal(test.payload, payload) {
+					t.Error(cmp.Diff(test.payload, payload))
+				}
+			} else {
+				if err == nil {
+					t.Fatal("expected error")
+				}
+
+				expected := test.err.Error()
+				target := err.Error()
+
+				if expected != target {
+					t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+				}
+			}
+		})
+	}
 }
