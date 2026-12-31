@@ -374,7 +374,7 @@ type AnonRequest struct {
 	PublicKey PublicKey
 
 	// MAC is the Message Authentication Code (MAC) for the encrypted data.
-	MAC [2]byte
+	MAC MAC
 
 	// Data is the encrypted message contents.
 	Data []byte
@@ -777,7 +777,7 @@ type Encrypted struct {
 	Src byte
 
 	// MAC is the Message Authentication Code (MAC) for the encrypted data.
-	MAC [2]byte
+	MAC MAC
 
 	// Data is the encrypted message contents.
 	Data []byte
@@ -838,7 +838,7 @@ type GroupData struct {
 	Channel byte
 
 	// MAC is the Message Authentication Code (MAC) for the encrypted data.
-	MAC [2]byte
+	MAC MAC
 
 	// Data is the encrypted datagram contents.
 	Data []byte
@@ -898,7 +898,7 @@ type GroupMessage struct {
 	Channel byte
 
 	// MAC is the Message Authentication Code (MAC) for the encrypted data.
-	MAC [2]byte
+	MAC MAC
 
 	// Data is the encrypted message contents.
 	Data []byte
