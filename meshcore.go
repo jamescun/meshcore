@@ -184,11 +184,11 @@ func (h Hop) AppendBinary(b []byte) ([]byte, error) {
 	return b, nil
 }
 
-// Equal returns true if hop h is equal to hop x, comparing the minimal
-// equivalent hash length.
+// Match returns true if Hop h is a possible match for Hop x, comparing the
+// shortest hash of each.
 //
 // Zero-value hops are not considered equal.
-func (h Hop) Equal(x Hop) bool {
+func (h Hop) Match(x Hop) bool {
 	if h.len == 0 || x.len == 0 {
 		return false
 	}
@@ -242,10 +242,10 @@ func (h *Hop) UnmarshalBinary(b []byte) error {
 type Hops []Hop
 
 // Contains returns true if [Hops] contains the given [Hop], comparing the
-// minimal  equivalent hash length.
+// minimal equivalent hash length.
 func (hs Hops) Contains(hop Hop) bool {
 	for _, h := range hs {
-		if h.Equal(hop) {
+		if h.Match(hop) {
 			return true
 		}
 	}
