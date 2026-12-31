@@ -1,0 +1,155 @@
+// Copyright 2026 James Cunningham
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Use of this source code is governed by a BSD-style license that can be found
+// in the LICENSE file or at https://opensource.org/license/BSD-3-clause
+
+package meshcore
+
+import (
+	"crypto/sha256"
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// ErrChannelMismatch is returned when attempting to decrypt a [GroupMessage]
+// with a [Channel] but the channel hash bytes do not match.
+var ErrChannelMismatch = errors.New("mismatched channel hash")
+
+// Channel contains the configuration for a public, hashtag or private group
+// messaging channel.
+//
+// A channel is directly comparable with another using the == operator.
+type Channel struct {
+	name   string
+	hash   byte
+	secret SharedSecret
+}
+
+// Hashtag initializes a new hashtag [Channel] with the channel hash and
+// shared secret derived from the name of the channel.
+//
+// If the name does not have the # prefix, it will be prepended. This will
+// panic if given an empty channel name.
+func Hashtag(name string) (ch Channel) {
+	if len(name) == 0 {
+		panic("hashtag channel name cannot be empty")
+	} else if name[0] != '#' {
+		name = "#" + name
+	}
+
+	ch.name = name
+
+	// generate initial SHA-256 sum for pre-shared key.
+	sum := sha256.Sum256([]byte(name))
+	copy(ch.secret[:], sum[:16])
+
+	// generate SHA-256 sum of pre-shared key for channel hash.
+	sum = sha256.Sum256(sum[:16])
+	ch.hash = sum[0]
+
+	return
+}
+
+// Private initializes a new private [Channel] with the channel hash derived
+// from the name of the channel and given [SharedSecret].
+//
+// This will panic if given an empty channel name.
+func Private(name string, secret SharedSecret) (ch Channel) {
+	if len(name) == 0 {
+		panic("hashtag channel name cannot be empty")
+	}
+
+	ch.name = name
+	copy(ch.secret[:], secret[:16])
+
+	// generate SHA-256 sum of pre-shared key for channel hash.
+	sum := sha256.Sum256(secret[:16])
+	ch.hash = sum[0]
+
+	return
+}
+
+// Public returns a [Channel] configured for the default public channel, with a
+// well-known pre-shared key, which is known to all nodes on the network.
+func Public() Channel {
+	return Channel{
+		name: "Public",
+		hash: 0x11,
+		secret: SharedSecret{
+			0x8b, 0x33, 0x87, 0xe9, 0xc5, 0xcd, 0xea, 0x6a, 0xc9, 0xe5, 0xed,
+			0xba, 0xa1, 0x15, 0xcd, 0x72,
+		},
+	}
+}
+
+// Name returns the name of the channel.
+func (c Channel) Name() string {
+	return c.name
+}
+
+// Hash returns the hash byte used for matching packets to a channel
+// configuration.
+func (c Channel) Hash() byte {
+	return c.hash
+}
+
+// IsZero returns true if channel is the zero value.
+func (c Channel) IsZero() bool {
+	return c.name == "" && c.hash == 0x00 && c.secret.IsZero()
+}
+
+// Decrypt is used to decrypt an encrypted [GroupMessage] using the configured
+// channel shared secret, returning the decrypted [Message], or an error.
+//
+// If the channel hashes do not match, [ErrChannelMismatch] is returned. This
+// may occur when two configured channels share the same hash, and the other
+// should be attempted.
+func (c Channel) Decrypt(gm *GroupMessage) (*Message, error) {
+	if c.hash != gm.Channel {
+		return nil, fmt.Errorf("%w, expected channel 0x%02X, got 0x%02X", ErrChannelMismatch, c.hash, gm.Channel)
+	}
+
+	payload, err := c.secret.Decrypt(PayloadGroupMessage, gm.MAC, gm.Data)
+	if err != nil {
+		return nil, err
+	}
+
+	msg, ok := payload.(*Message)
+	if !ok {
+		return nil, fmt.Errorf("expected Message payload, got %T", payload)
+	}
+
+	return msg, nil
+}
+
+// Encrypt is used to encrypt a plaintext [Message] using the configured
+// channel hash and shared secret.
+func (c Channel) Encrypt(msg *Message) (*GroupMessage, error) {
+	mac, data, err := c.secret.Encrypt(msg)
+	if err != nil {
+		return nil, err
+	}
+
+	return &GroupMessage{
+		Channel: c.hash,
+		MAC:     mac,
+		Data:    data,
+	}, nil
+}
+
+func (c Channel) String() string {
+	const charset = "0123456789abcdef"
+
+	var s strings.Builder
+
+	s.WriteString("Channel(0x")
+	s.WriteByte(charset[c.hash>>4])
+	s.WriteByte(charset[c.hash&0x0F])
+	s.WriteString(", ")
+	s.WriteString(c.name)
+	s.WriteString(")")
+
+	return s.String()
+}

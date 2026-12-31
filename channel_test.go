@@ -1,0 +1,330 @@
+// Copyright 2026 James Cunningham
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Use of this source code is governed by a BSD-style license that can be found
+// in the LICENSE file or at https://opensource.org/license/BSD-3-clause
+
+package meshcore
+
+import (
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp"
+	"github.com/google/go-cmp/cmp/cmpopts"
+)
+
+func TestHashtag(t *testing.T) {
+	tests := []struct {
+		name     string
+		expected Channel
+	}{
+		{
+			"scotland",
+			Channel{
+				name: "#scotland",
+				hash: 0xA2,
+				secret: SharedSecret{
+					0xf4, 0xfc, 0xe4, 0x03, 0xcf, 0xd5, 0x6f, 0x70, 0x89, 0x92,
+					0x0d, 0x06, 0x57, 0x18, 0xf2, 0x9c,
+				},
+			},
+		},
+		{
+			"#scotland",
+			Channel{
+				name: "#scotland",
+				hash: 0xA2,
+				secret: SharedSecret{
+					0xf4, 0xfc, 0xe4, 0x03, 0xcf, 0xd5, 0x6f, 0x70, 0x89, 0x92,
+					0x0d, 0x06, 0x57, 0x18, 0xf2, 0x9c,
+				},
+			},
+		},
+		{
+			"test",
+			Channel{
+				name: "#test",
+				hash: 0xD9,
+				secret: SharedSecret{
+					0x9c, 0xd8, 0xfc, 0xf2, 0x2a, 0x47, 0x33, 0x3b, 0x59, 0x1d,
+					0x96, 0xa2, 0xb8, 0x48, 0xb7, 0x3f,
+				},
+			},
+		},
+		{
+			"#test",
+			Channel{
+				name: "#test",
+				hash: 0xD9,
+				secret: SharedSecret{
+					0x9c, 0xd8, 0xfc, 0xf2, 0x2a, 0x47, 0x33, 0x3b, 0x59, 0x1d,
+					0x96, 0xa2, 0xb8, 0x48, 0xb7, 0x3f,
+				},
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			target := Hashtag(test.name)
+
+			if !cmp.Equal(test.expected, target, cmpopts.EquateComparable(Channel{})) {
+				t.Error(cmp.Diff(test.expected, target, cmpopts.EquateComparable(Channel{})))
+			}
+		})
+	}
+}
+
+func TestPrivate(t *testing.T) {
+	tests := []struct {
+		name     string
+		secret   SharedSecret
+		expected Channel
+	}{
+		{
+			"Teacup",
+			MustParseSharedSecret("0f26f25bea17aafcfec5c335230fb499"),
+			Channel{
+				name: "Teacup",
+				hash: 0x54,
+				secret: SharedSecret{
+					0x0f, 0x26, 0xf2, 0x5b, 0xea, 0x17, 0xaa, 0xfc, 0xfe, 0xc5,
+					0xc3, 0x35, 0x23, 0x0f, 0xb4, 0x99,
+				},
+			},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			target := Private(test.name, test.secret)
+
+			if !cmp.Equal(test.expected, target, cmpopts.EquateComparable(Channel{})) {
+				t.Error(cmp.Diff(test.expected, target, cmpopts.EquateComparable(Channel{})))
+			}
+		})
+	}
+}
+
+func TestChannel(t *testing.T) {
+	t.Run("Decrypt", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			ch       Channel
+			msg      *GroupMessage
+			expected *Message
+			err      error
+		}{
+			// source: https://corescope.scotmesh.net/#/packets/ebb185f8389d299f
+			{
+				"Public/Message",
+				Public(),
+				&GroupMessage{
+					Channel: 0x11,
+					MAC:     MAC{0x10, 0x49},
+					Data: []byte{
+						0xE9, 0xC9, 0xA3, 0xAC, 0x9A, 0xDA, 0x39, 0x2A, 0xBE, 0x0C,
+						0x63, 0x30, 0x84, 0xC1, 0xC8, 0x81, 0x39, 0xC5, 0xCB, 0x00,
+						0xA1, 0x4A, 0x1D, 0xA0, 0x59, 0x3A, 0x83, 0x01, 0xFD, 0x91,
+						0xD7, 0x34, 0x59, 0x3C, 0x1D, 0x59, 0xB9, 0x14, 0x5C, 0x14,
+						0x36, 0x37, 0xFD, 0xE2, 0xB8, 0x7F, 0xC6, 0x1F, 0x22, 0x0A,
+						0x93, 0x18, 0xEF, 0x59, 0x2A, 0x42, 0x2B, 0xB3, 0x80, 0xD0,
+						0xC6, 0x46, 0x17, 0x66,
+					},
+				},
+				&Message{
+					Group:     true,
+					Timestamp: time.Unix(1798722501, 0),
+					Type:      MessageText,
+					Content:   "rlk4_tdeck: @[Zamo-of-Borg] heard on Ards peninsula",
+				},
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/bf85ebecfd1a72ea
+			{
+				"#scotland/Message",
+				Hashtag("#scotland"),
+				&GroupMessage{
+					Channel: 0xA2,
+					MAC:     MAC{0xD7, 0xE3},
+					Data: []byte{
+						0xC5, 0x71, 0x75, 0xB0, 0xB4, 0x5A, 0xE5, 0xCC, 0x30, 0xCA,
+						0x18, 0x56, 0x57, 0x31, 0x73, 0x0F, 0x2D, 0x54, 0x03, 0x7F,
+						0xD0, 0x43, 0x4A, 0x12, 0x46, 0xA7, 0xA9, 0xA1, 0xEA, 0xD4,
+						0x44, 0xE2, 0x2C, 0x5C, 0x55, 0xF6, 0xDD, 0x4F, 0x0A, 0x86,
+						0x13, 0x4A, 0x34, 0x18, 0xB1, 0x15, 0xBA, 0xA2, 0x57, 0xD5,
+						0x39, 0xAE, 0xD9, 0x54, 0x5D, 0x8D, 0xC7, 0x73, 0x63, 0xBD,
+						0x16, 0x91, 0x16, 0xF1,
+					},
+				},
+				&Message{
+					Group:     true,
+					Timestamp: time.Unix(1798728818, 0),
+					Type:      MessageText,
+					Content:   "NSTV-MC01: Hello. Testing from my first meshcore node!",
+				},
+				nil,
+			},
+
+			{
+				"Teacup/Message",
+				Private("Teacup", MustParseSharedSecret("0f26f25bea17aafcfec5c335230fb499")),
+				&GroupMessage{
+					Channel: 0x54,
+					MAC:     MAC{0x30, 0x6E},
+					Data: []byte{
+						0x28, 0x9a, 0xc7, 0xe4, 0xfb, 0xa5, 0xc6, 0xe6, 0xc0,
+						0x01, 0xd3, 0xbb, 0x76, 0x27, 0x0e, 0xe7, 0x4f, 0xe4,
+						0x5a, 0xc9, 0xe7, 0x8e, 0xe3, 0xc5, 0xc0, 0x7f, 0x90,
+						0x80, 0x47, 0x75, 0x4e, 0xd7,
+					},
+				},
+				&Message{
+					Group:     true,
+					Timestamp: time.Date(2026, 12, 31, 15, 33, 55, 0, time.UTC),
+					Type:      MessageText,
+					Content:   "Jamie: Test ",
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.ch.Decrypt(test.msg)
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+
+	t.Run("Encrypt", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			ch       Channel
+			msg      *Message
+			expected *GroupMessage
+			err      error
+		}{
+			// source: https://corescope.scotmesh.net/#/packets/ebb185f8389d299f
+			{
+				"Public/Message",
+				Public(),
+				&Message{
+					Group:     true,
+					Timestamp: time.Unix(1798722501, 0),
+					Type:      MessageText,
+					Content:   "rlk4_tdeck: @[Zamo-of-Borg] heard on Ards peninsula",
+				},
+				&GroupMessage{
+					Channel: 0x11,
+					MAC:     MAC{0x10, 0x49},
+					Data: []byte{
+						0xE9, 0xC9, 0xA3, 0xAC, 0x9A, 0xDA, 0x39, 0x2A, 0xBE, 0x0C,
+						0x63, 0x30, 0x84, 0xC1, 0xC8, 0x81, 0x39, 0xC5, 0xCB, 0x00,
+						0xA1, 0x4A, 0x1D, 0xA0, 0x59, 0x3A, 0x83, 0x01, 0xFD, 0x91,
+						0xD7, 0x34, 0x59, 0x3C, 0x1D, 0x59, 0xB9, 0x14, 0x5C, 0x14,
+						0x36, 0x37, 0xFD, 0xE2, 0xB8, 0x7F, 0xC6, 0x1F, 0x22, 0x0A,
+						0x93, 0x18, 0xEF, 0x59, 0x2A, 0x42, 0x2B, 0xB3, 0x80, 0xD0,
+						0xC6, 0x46, 0x17, 0x66,
+					},
+				},
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/bf85ebecfd1a72ea
+			{
+				"#scotland/Message",
+				Hashtag("#scotland"),
+				&Message{
+					Group:     true,
+					Timestamp: time.Unix(1798728818, 0),
+					Type:      MessageText,
+					Content:   "NSTV-MC01: Hello. Testing from my first meshcore node!",
+				},
+				&GroupMessage{
+					Channel: 0xA2,
+					MAC:     MAC{0xD7, 0xE3},
+					Data: []byte{
+						0xC5, 0x71, 0x75, 0xB0, 0xB4, 0x5A, 0xE5, 0xCC, 0x30, 0xCA,
+						0x18, 0x56, 0x57, 0x31, 0x73, 0x0F, 0x2D, 0x54, 0x03, 0x7F,
+						0xD0, 0x43, 0x4A, 0x12, 0x46, 0xA7, 0xA9, 0xA1, 0xEA, 0xD4,
+						0x44, 0xE2, 0x2C, 0x5C, 0x55, 0xF6, 0xDD, 0x4F, 0x0A, 0x86,
+						0x13, 0x4A, 0x34, 0x18, 0xB1, 0x15, 0xBA, 0xA2, 0x57, 0xD5,
+						0x39, 0xAE, 0xD9, 0x54, 0x5D, 0x8D, 0xC7, 0x73, 0x63, 0xBD,
+						0x16, 0x91, 0x16, 0xF1,
+					},
+				},
+				nil,
+			},
+
+			{
+				"Teacup/Message",
+				Private("Teacup", MustParseSharedSecret("0f26f25bea17aafcfec5c335230fb499")),
+				&Message{
+					Group:     true,
+					Timestamp: time.Date(2026, 12, 31, 15, 33, 55, 0, time.UTC),
+					Type:      MessageText,
+					Content:   "Jamie: Test ",
+				},
+				&GroupMessage{
+					Channel: 0x54,
+					MAC:     MAC{0x30, 0x6E},
+					Data: []byte{
+						0x28, 0x9a, 0xc7, 0xe4, 0xfb, 0xa5, 0xc6, 0xe6, 0xc0,
+						0x01, 0xd3, 0xbb, 0x76, 0x27, 0x0e, 0xe7, 0x4f, 0xe4,
+						0x5a, 0xc9, 0xe7, 0x8e, 0xe3, 0xc5, 0xc0, 0x7f, 0x90,
+						0x80, 0x47, 0x75, 0x4e, 0xd7,
+					},
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.ch.Encrypt(test.msg)
+				if test.err == nil {
+					if err != nil {
+						t.Fatal("unexpected error:", err)
+					}
+
+					if !cmp.Equal(test.expected, target) {
+						t.Error(cmp.Diff(test.expected, target))
+					}
+				} else {
+					if err == nil {
+						t.Fatal("expected error")
+					}
+
+					expected := test.err.Error()
+					target := err.Error()
+
+					if expected != target {
+						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
+					}
+				}
+			})
+		}
+	})
+}
