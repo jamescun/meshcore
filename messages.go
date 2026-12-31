@@ -7,6 +7,7 @@
 package meshcore
 
 import (
+	"bytes"
 	"encoding/binary"
 	"fmt"
 	"math"
@@ -165,7 +166,7 @@ func (m *Message) UnmarshalBinary(raw []byte) error {
 	m.Timestamp = time.Unix(int64(binary.LittleEndian.Uint32(raw)), 0)
 	m.Type = MessageType(raw[4] >> 2)
 	m.Attempt = raw[4] & 0x03
-	m.Content = string(raw[5:])
+	m.Content = string(trimNull(raw[5:]))
 
 	return nil
 }
@@ -381,4 +382,9 @@ func (r *Response) UnmarshalBinary(raw []byte) error {
 
 	r.Data = slices.Clone(raw)
 	return nil
+}
+
+// trimNull trims the rightmost null bytes.
+func trimNull(b []byte) []byte {
+	return bytes.TrimRight(b, "\x00")
 }
