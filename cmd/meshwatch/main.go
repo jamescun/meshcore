@@ -14,8 +14,10 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
+	"go.jamescun.com/meshcore"
 	"go.jamescun.com/meshcore/internal/cli"
 	"go.jamescun.com/meshcore/kiss"
 
@@ -26,9 +28,11 @@ const usage = `meshwatch v%s - listen for MeshCore packets with KISS Radio Modem
 usage: meshwatch --device <modem> [options...]
 
 OPTIONS:
-  --help           show usage information.
-  --device <path>  path to serial or USB serial device (use ? for list).
-  --version        show version information.
+  --help             show usage information.
+  --channels <list>  comma delimited list hashtag channels to decrypt.
+  --device   <path>  path to serial or USB serial device (use ? for list).
+  --regions  <list>  comma delimited list of regions to identify.
+  --version          show version information.
 
 ENVIRONMENT:
   NO_COLOR=<any>  force disable colored output.
@@ -47,11 +51,13 @@ var (
 type body struct {
 	*kiss.Frame
 
-	Type string
-	At   time.Time
+	Type    string
+	Region  *meshcore.Region
+	Channel *meshcore.Channel
+	At      time.Time
 }
 
-func run(stdout, stderr io.Writer, devicePath string, color bool) error {
+func run(stdout, stderr io.Writer, devicePath, channelList, regionList string, color bool) error {
 	if devicePath == "" {
 		return fmt.Errorf("usage: meshwatch --device <modem>")
 	} else if devicePath == "?" {
@@ -69,12 +75,48 @@ func run(stdout, stderr io.Writer, devicePath string, color bool) error {
 		return nil
 	}
 
+	channels := meshcore.Channels{
+		meshcore.Public(),
+	}
+
+	for name := range strings.SplitSeq(channelList, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+
+		channel := meshcore.Hashtag(name)
+		_, err := fmt.Fprintf(stderr, "configured channel %s (0x%02x)\n", channel.Name(), channel.Hash())
+		if err != nil {
+			return err
+		}
+
+		channels = append(channels, channel)
+	}
+
+	regions := meshcore.Regions{}
+
+	for name := range strings.SplitSeq(regionList, ",") {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+
+		region := meshcore.NewRegion(name)
+		_, err := fmt.Fprintf(stderr, "configured region %s\n", region.Name())
+		if err != nil {
+			return err
+		}
+
+		regions = append(regions, region)
+	}
+
 	tpl, err := cli.ParseTemplate(packet, color)
 	if err != nil {
 		return err
 	}
 
-	client, err := kiss.Open(devicePath, 16)
+	client, err := kiss.Open(devicePath, 16, kiss.RawPayload())
 	if err != nil {
 		return err
 	}
@@ -94,11 +136,38 @@ func run(stdout, stderr io.Writer, devicePath string, color bool) error {
 		}
 
 		if frame.Packet.Payload != nil {
-			err := tpl.Execute(stdout, &body{
+			data := &body{
 				Type:  frame.Packet.Payload.PayloadType().String(),
 				Frame: frame,
 				At:    time.Now(),
-			})
+			}
+
+			region, err := regions.MatchScope(data.Packet.Scope, data.Packet.Payload)
+			if err == nil {
+				data.Region = new(region)
+			}
+
+			if rp, ok := frame.Packet.Payload.(*meshcore.RawPayload); ok {
+				frame.Packet.Payload, err = meshcore.UnmarshalPayload(rp.Type, true, rp.Data)
+				if err != nil {
+					_, err = fmt.Fprintf(stderr, "==> error: frame: %s\n", err)
+					if err != nil {
+						return err
+					}
+				}
+			}
+
+			// attempt to decrypt encrypted payloads, and update in place.
+			switch payload := data.Packet.Payload.(type) {
+			case *meshcore.GroupMessage:
+				channel, msg, err := channels.Decrypt(payload)
+				if err == nil {
+					data.Channel = new(channel)
+					data.Packet.Payload = msg
+				}
+			}
+
+			err = tpl.Execute(stdout, data)
 			if err != nil {
 				_, err = fmt.Fprintf(stderr, "==> error: template: %s\n", err)
 				if err != nil {
@@ -113,7 +182,9 @@ func run(stdout, stderr io.Writer, devicePath string, color bool) error {
 
 func main() {
 	var (
+		channelList = flag.String("channels", "", "comma delimited list hashtag channels to decrypt")
 		devicePath  = flag.String("device", "", "path to serial or USB serial device (use ? for list)")
+		regionList  = flag.String("regions", "", "comma delimited list of regions to identify")
 		showVersion = flag.Bool("version", false, "show version information")
 	)
 	flag.Usage = func() {
@@ -131,7 +202,7 @@ func main() {
 		color = false
 	}
 
-	err := run(os.Stdout, os.Stderr, *devicePath, color)
+	err := run(os.Stdout, os.Stderr, *devicePath, *channelList, *regionList, color)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %s\n", err)
 		os.Exit(1)
