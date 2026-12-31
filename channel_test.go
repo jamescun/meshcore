@@ -7,10 +7,10 @@
 package meshcore
 
 import (
+	"errors"
 	"testing"
 	"time"
 
-	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
 
@@ -69,9 +69,7 @@ func TestHashtag(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			target := Hashtag(test.name)
 
-			if !cmp.Equal(test.expected, target, cmpopts.EquateComparable(Channel{})) {
-				t.Error(cmp.Diff(test.expected, target, cmpopts.EquateComparable(Channel{})))
-			}
+			expect(t, test.expected, target, cmpopts.EquateComparable(Channel{}))
 		})
 	}
 }
@@ -100,9 +98,7 @@ func TestPrivate(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			target := Private(test.name, test.secret)
 
-			if !cmp.Equal(test.expected, target, cmpopts.EquateComparable(Channel{})) {
-				t.Error(cmp.Diff(test.expected, target, cmpopts.EquateComparable(Channel{})))
-			}
+			expect(t, test.expected, target, cmpopts.EquateComparable(Channel{}))
 		})
 	}
 }
@@ -194,25 +190,8 @@ func TestChannel(t *testing.T) {
 		for _, test := range tests {
 			t.Run(test.desc, func(t *testing.T) {
 				target, err := test.ch.Decrypt(test.msg)
-				if test.err == nil {
-					if err != nil {
-						t.Fatal("unexpected error:", err)
-					}
-
-					if !cmp.Equal(test.expected, target) {
-						t.Error(cmp.Diff(test.expected, target))
-					}
-				} else {
-					if err == nil {
-						t.Fatal("expected error")
-					}
-
-					expected := test.err.Error()
-					target := err.Error()
-
-					if expected != target {
-						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
-					}
+				if expectError(t, test.err, err) {
+					expect(t, test.expected, target)
 				}
 			})
 		}
@@ -304,25 +283,127 @@ func TestChannel(t *testing.T) {
 		for _, test := range tests {
 			t.Run(test.desc, func(t *testing.T) {
 				target, err := test.ch.Encrypt(test.msg)
-				if test.err == nil {
-					if err != nil {
-						t.Fatal("unexpected error:", err)
+				if expectError(t, test.err, err) {
+					expect(t, test.expected, target)
+				}
+			})
+		}
+	})
+}
+
+func TestChannels(t *testing.T) {
+	t.Run("Decrypt", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			channels Channels
+			gm       *GroupMessage
+			channel  Channel
+			msg      *Message
+			err      error
+		}{
+			{
+				"Nil",
+				nil,
+				&GroupMessage{
+					Channel: 0xA2,
+					MAC:     MAC{0xD7, 0xE3},
+					Data: []byte{
+						0xC5, 0x71, 0x75, 0xB0, 0xB4, 0x5A, 0xE5, 0xCC, 0x30, 0xCA,
+						0x18, 0x56, 0x57, 0x31, 0x73, 0x0F, 0x2D, 0x54, 0x03, 0x7F,
+						0xD0, 0x43, 0x4A, 0x12, 0x46, 0xA7, 0xA9, 0xA1, 0xEA, 0xD4,
+						0x44, 0xE2, 0x2C, 0x5C, 0x55, 0xF6, 0xDD, 0x4F, 0x0A, 0x86,
+						0x13, 0x4A, 0x34, 0x18, 0xB1, 0x15, 0xBA, 0xA2, 0x57, 0xD5,
+						0x39, 0xAE, 0xD9, 0x54, 0x5D, 0x8D, 0xC7, 0x73, 0x63, 0xBD,
+						0x16, 0x91, 0x16, 0xF1,
+					},
+				},
+				Channel{},
+				nil,
+				errors.New("payload from unknown channel"),
+			},
+			{
+				"Empty",
+				Channels{},
+				&GroupMessage{
+					Channel: 0xA2,
+					MAC:     MAC{0xD7, 0xE3},
+					Data: []byte{
+						0xC5, 0x71, 0x75, 0xB0, 0xB4, 0x5A, 0xE5, 0xCC, 0x30, 0xCA,
+						0x18, 0x56, 0x57, 0x31, 0x73, 0x0F, 0x2D, 0x54, 0x03, 0x7F,
+						0xD0, 0x43, 0x4A, 0x12, 0x46, 0xA7, 0xA9, 0xA1, 0xEA, 0xD4,
+						0x44, 0xE2, 0x2C, 0x5C, 0x55, 0xF6, 0xDD, 0x4F, 0x0A, 0x86,
+						0x13, 0x4A, 0x34, 0x18, 0xB1, 0x15, 0xBA, 0xA2, 0x57, 0xD5,
+						0x39, 0xAE, 0xD9, 0x54, 0x5D, 0x8D, 0xC7, 0x73, 0x63, 0xBD,
+						0x16, 0x91, 0x16, 0xF1,
+					},
+				},
+				Channel{},
+				nil,
+				errors.New("payload from unknown channel"),
+			},
+			{
+				"Match",
+				Channels{
+					Public(),
+					Hashtag("#eng-ne"),
+					Hashtag("#scotland"),
+				},
+				&GroupMessage{
+					Channel: 0xA2,
+					MAC:     MAC{0xD7, 0xE3},
+					Data: []byte{
+						0xC5, 0x71, 0x75, 0xB0, 0xB4, 0x5A, 0xE5, 0xCC, 0x30, 0xCA,
+						0x18, 0x56, 0x57, 0x31, 0x73, 0x0F, 0x2D, 0x54, 0x03, 0x7F,
+						0xD0, 0x43, 0x4A, 0x12, 0x46, 0xA7, 0xA9, 0xA1, 0xEA, 0xD4,
+						0x44, 0xE2, 0x2C, 0x5C, 0x55, 0xF6, 0xDD, 0x4F, 0x0A, 0x86,
+						0x13, 0x4A, 0x34, 0x18, 0xB1, 0x15, 0xBA, 0xA2, 0x57, 0xD5,
+						0x39, 0xAE, 0xD9, 0x54, 0x5D, 0x8D, 0xC7, 0x73, 0x63, 0xBD,
+						0x16, 0x91, 0x16, 0xF1,
+					},
+				},
+				Hashtag("#scotland"),
+				&Message{
+					Group:     true,
+					Timestamp: time.Unix(1798728818, 0),
+					Type:      MessageText,
+					Content:   "NSTV-MC01: Hello. Testing from my first meshcore node!",
+				},
+				nil,
+			},
+			{
+				"NoMatch",
+				Channels{
+					Public(),
+					Hashtag("#eng-ne"),
+				},
+				&GroupMessage{
+					Channel: 0xA2,
+					MAC:     MAC{0xD7, 0xE3},
+					Data: []byte{
+						0xC5, 0x71, 0x75, 0xB0, 0xB4, 0x5A, 0xE5, 0xCC, 0x30, 0xCA,
+						0x18, 0x56, 0x57, 0x31, 0x73, 0x0F, 0x2D, 0x54, 0x03, 0x7F,
+						0xD0, 0x43, 0x4A, 0x12, 0x46, 0xA7, 0xA9, 0xA1, 0xEA, 0xD4,
+						0x44, 0xE2, 0x2C, 0x5C, 0x55, 0xF6, 0xDD, 0x4F, 0x0A, 0x86,
+						0x13, 0x4A, 0x34, 0x18, 0xB1, 0x15, 0xBA, 0xA2, 0x57, 0xD5,
+						0x39, 0xAE, 0xD9, 0x54, 0x5D, 0x8D, 0xC7, 0x73, 0x63, 0xBD,
+						0x16, 0x91, 0x16, 0xF1,
+					},
+				},
+				Channel{},
+				nil,
+				errors.New("payload from unknown channel"),
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				channel, msg, err := test.channels.Decrypt(test.gm)
+				if expectError(t, test.err, err) {
+					if test.channel != channel {
+						t.Errorf("expected channel %s got %s", test.channel, channel)
 					}
 
-					if !cmp.Equal(test.expected, target) {
-						t.Error(cmp.Diff(test.expected, target))
-					}
-				} else {
-					if err == nil {
-						t.Fatal("expected error")
-					}
-
-					expected := test.err.Error()
-					target := err.Error()
-
-					if expected != target {
-						t.Errorf("expected error:\n%s\ngot:\n%s", expected, target)
-					}
+					expect(t, test.msg, msg)
 				}
 			})
 		}

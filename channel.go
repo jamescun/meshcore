@@ -13,9 +13,17 @@ import (
 	"strings"
 )
 
-// ErrChannelMismatch is returned when attempting to decrypt a [GroupMessage]
-// with a [Channel] but the channel hash bytes do not match.
-var ErrChannelMismatch = errors.New("mismatched channel hash")
+var (
+	// ErrChannelMismatch is returned when attempting to decrypt a [GroupData]
+	// or [GroupMessage] payload with a [Channel] but the channel hash bytes
+	// do not match.
+	ErrChannelMismatch = errors.New("mismatched channel hash")
+
+	// ErrUnknownChannel is returned when attempting to decrypt a [GroupData]
+	// or [GroupMessage] payload using [Channels] but none of the configured
+	// [Channel] could decrypt it.
+	ErrUnknownChannel = errors.New("payload from unknown channel")
+)
 
 // Channel contains the configuration for a public, hashtag or private group
 // messaging channel.
@@ -152,4 +160,53 @@ func (c Channel) String() string {
 	s.WriteString(")")
 
 	return s.String()
+}
+
+// Channels is a collection of [Channel] known to the client to be retrieved
+// by channel hash and attempt decryption of encrypted group payloads.
+type Channels []Channel
+
+// Decrypt attempts to decrypt a [GroupMessage] using all [Channel] configured
+// in [Channels] with a matching hash, returning the first successfully
+// decrypted payload and the [Channel] it came from.
+//
+// If decryption was unsuccessful, [ErrUnknownChannel] is returned.
+func (cs Channels) Decrypt(gm *GroupMessage) (Channel, *Message, error) {
+	for _, c := range cs {
+		if c.hash == gm.Channel {
+			msg, err := c.Decrypt(gm)
+			if err != nil {
+				// error during decryption, attempt another channel.
+				continue
+			}
+
+			return c, msg, nil
+		}
+	}
+
+	return Channel{}, nil, ErrUnknownChannel
+}
+
+// GetByHash retrieves all [Channel] with a matching channel hash, or nil if
+// there are no matches.
+func (cs Channels) GetByHash(hash byte) (result []Channel) {
+	for _, c := range cs {
+		if c.hash == hash {
+			result = append(result, c)
+		}
+	}
+
+	return
+}
+
+// GetByName returns the first [Channel] with the given channel name, or false
+// if not found.
+func (cs Channels) GetByName(name string) (Channel, bool) {
+	for _, c := range cs {
+		if c.name == name {
+			return c, true
+		}
+	}
+
+	return Channel{}, false
 }
