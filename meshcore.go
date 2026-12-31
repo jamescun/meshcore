@@ -15,6 +15,7 @@
 package meshcore
 
 import (
+	"bytes"
 	"encoding/hex"
 	"fmt"
 	"strings"
@@ -134,11 +135,29 @@ type Hop struct {
 	hash [3]byte
 }
 
-// NewHop initializes a new 1, 2 or 3 byte [Hop] hash from a hex-encoded
-// string, it must be given at least 2 bytes, but may be given 4 or 6 bytes.
+// MustParseHop parses a 1, 2 or 3 byte [Hop] hash from a hex-encoded string,
+// it must be given at least 2 bytes, but may be given 4 or 6 bytes, panicking
+// if the hop is invalid.
 //
-// If given more than 6 bytes, the string will be truncated.
-func NewHop(hash string) (Hop, error) {
+// If given more than 6 bytes, the string will be truncated. If the hash has
+// the 0x prefix, it will be trimmed.
+func MustParseHop(hash string) Hop {
+	hop, err := ParseHop(hash)
+	if err != nil {
+		panic(err)
+	}
+
+	return hop
+}
+
+// ParseHop parses a 1, 2 or 3 byte [Hop] hash from a hex-encoded string, it
+// must be given at least 2 bytes, but may be given 4 or 6 bytes.
+//
+// If given more than 6 bytes, the string will be truncated. If the hash has
+// the 0x prefix, it will be trimmed.
+func ParseHop(hash string) (Hop, error) {
+	hash = strings.TrimPrefix(hash, "0x")
+
 	if len(hash) > 6 {
 		hash = hash[:6]
 	}
@@ -165,9 +184,28 @@ func (h Hop) AppendBinary(b []byte) ([]byte, error) {
 	return b, nil
 }
 
+// Equal returns true if hop h is equal to hop x, comparing the minimal
+// equivalent hash length.
+//
+// Zero-value hops are not considered equal.
+func (h Hop) Equal(x Hop) bool {
+	if h.len == 0 || x.len == 0 {
+		return false
+	}
+
+	length := min(h.len, x.len)
+
+	return bytes.Equal(h.hash[:length], x.hash[:length])
+}
+
 // IsZero returns true if the hop is the zero value.
 func (h Hop) IsZero() bool {
 	return h.len == 0
+}
+
+// Len returns the length of the hop hash, 1, 2 or 3 bytes.
+func (h Hop) Len() uint8 {
+	return h.len
 }
 
 // MarshalBinary marshals the 1, 2 or 3 byte hop hash to bytes.
@@ -197,6 +235,46 @@ func (h *Hop) UnmarshalBinary(b []byte) error {
 	copy(h.hash[:], b)
 
 	return nil
+}
+
+// Hops are a collection of [Hop] contained within [Packet] and [Path] to
+// describe the path a [Packet] took for tracing and loop detection.
+type Hops []Hop
+
+// Contains returns true if [Hops] contains the given [Hop], comparing the
+// minimal  equivalent hash length.
+func (hs Hops) Contains(hop Hop) bool {
+	for _, h := range hs {
+		if h.Equal(hop) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// Valid returns true if all [Hop] in [Hops] are of the same length, and
+// contains no zero-value hops.
+//
+// No hops are considered valid.
+func (hs Hops) Valid() bool {
+	if len(hs) == 0 {
+		return true
+	} else if hs[0].IsZero() {
+		return false
+	}
+
+	// iterate remaining hops, if any.
+	for _, hop := range hs[1:] {
+		if hop.IsZero() {
+			return false
+		} else if hop.len != hs[0].len {
+			// compare hop to first hop length.
+			return false
+		}
+	}
+
+	return true
 }
 
 // MessageType is the type of plaintext message contained within a [Message].

@@ -80,7 +80,7 @@ func (m *Message) UnmarshalBinary(raw []byte) error {
 //   - https://docs.meshcore.io/payloads/#returned-path
 type Path struct {
 	// Hops are the 1-byte hashes of each hop the original path request took.
-	Hops []Hop
+	Hops Hops
 
 	// Extra optionally contains a bundled payload included with the returned
 	// path.

@@ -66,7 +66,7 @@ type Packet struct {
 	Hash uint8
 
 	// Hops are the nodes this packet has traversed, up to 64.
-	Hops []Hop
+	Hops Hops
 
 	// Payload is the contents of the packet, automatically marshaled and
 	// unmarshaled from/to a [Payload].
@@ -211,16 +211,18 @@ func (p *Packet) UnmarshalBinary(raw []byte) error {
 		return fmt.Errorf("%w: needed %d bytes, got %d", ErrInvalidHop, hopLength, len(raw))
 	}
 
-	p.Hops = make([]Hop, 0, hops)
+	if hops != 0 {
+		p.Hops = make(Hops, 0, hops)
 
-	for range hops {
-		hop := Hop{len: p.Hash}
-		copy(hop.hash[:], raw[:p.Hash])
+		for range hops {
+			hop := Hop{len: p.Hash}
+			copy(hop.hash[:], raw[:p.Hash])
 
-		p.Hops = append(p.Hops, hop)
+			p.Hops = append(p.Hops, hop)
 
-		// trim hop for further unmarshaling.
-		raw = raw[p.Hash:]
+			// trim hop for further unmarshaling.
+			raw = raw[p.Hash:]
+		}
 	}
 
 	var err error
