@@ -1,5 +1,5 @@
 
-->> {{ fg "cyan" }}{{ .Packet.Route }}:{{ reset }} {{ bold }}{{ fg "green" }}{{ .Type }}{{ reset }}{{ if .Packet.ScopeCode }} {{ faint }}scope={{ reset }}0x{{ .Packet.ScopeCode | hex }}{{ end }} {{ faint }}SNR={{ reset }}{{ ink .SNR }}{{ printf "%.2f" .SNR }}{{ reset }} {{ faint }}RSSI={{ reset }}{{ .RSSI }} {{ faint }}v{{ .Packet.Version }} @{{ reset }} {{ .At.Format "15:04:05" }}{{ if .Packet.Payload.Encrypted }}{{ fg "yellow" }} (encrypted){{ reset }}{{ end }}
+->> {{ fg "cyan" }}{{ .Packet.Route }}:{{ reset }} {{ bold }}{{ fg "green" }}{{ .Type }}{{ reset }}{{ if ne .Packet.Scope.IsZero true }} {{ faint }}scope={{ reset }}0x{{ .Packet.Scope.String }}{{ end }} {{ faint }}SNR={{ reset }}{{ ink .SNR }}{{ printf "%.2f" .SNR }}{{ reset }} {{ faint }}RSSI={{ reset }}{{ .RSSI }} {{ faint }}v{{ .Packet.Version }} @{{ reset }} {{ .At.Format "15:04:05" }}{{ if .Packet.Payload.Encrypted }}{{ fg "yellow" }} (encrypted){{ reset }}{{ end }}
     {{ faint }}Path ({{ .Packet.Hash }}-byte):{{ reset }} {{ range $i, $hop := .Packet.Hops }}{{ if $i }} -> {{ end }}{{ bold }}0x{{ $hop }}{{ reset }}{{ end }}
 {{ if eq .Type "ack" }}
     {{ faint }}Checksum:{{ reset }} {{ bold }}0x{{ .Packet.Payload.Checksum | hex }}{{ reset }}
