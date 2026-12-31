@@ -35,6 +35,7 @@ func TestClient(t *testing.T) {
 		tests := []struct {
 			desc     string
 			read     []byte
+			opts     []ClientOption
 			err      error
 			expected []*Frame
 		}{
@@ -52,13 +53,13 @@ func TestClient(t *testing.T) {
 					0xC0,
 				},
 				nil,
+				nil,
 				[]*Frame{
 					{
 						Packet: &meshcore.Packet{
 							Version: 1,
 							Route:   meshcore.RouteDirect,
 							Hash:    3,
-							Hops:    []meshcore.Hop{},
 							Payload: &meshcore.Multipart{
 								Remaining: 1,
 								Type:      meshcore.PayloadAck,
@@ -66,6 +67,36 @@ func TestClient(t *testing.T) {
 									0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
 								},
 							},
+						},
+						SNR:  4.5,
+						RSSI: 52,
+					},
+				},
+			},
+			{
+				"Frame/Raw",
+				[]byte{
+					// KISS Data Frame -> Multipart.
+					0xC0, 0x00,
+					0x2a, 0x80, 0x13, 0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
+					0xC0,
+
+					// KISS SetHardware Frame -> RxMeta.
+					0xC0, 0x06,
+					0xF9, 0x12, 0x34,
+					0xC0,
+				},
+				[]ClientOption{RawPayload()},
+				nil,
+				[]*Frame{
+					{
+						Packet: &meshcore.Packet{
+							Version: 1,
+							Route:   meshcore.RouteDirect,
+							Hash:    3,
+							Payload: &meshcore.RawPayload{Type: meshcore.PayloadMultipart, Data: []byte{
+								0x13, 0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
+							}},
 						},
 						SNR:  4.5,
 						RSSI: 52,
@@ -98,13 +129,13 @@ func TestClient(t *testing.T) {
 					0xC0,
 				},
 				nil,
+				nil,
 				[]*Frame{
 					{
 						Packet: &meshcore.Packet{
 							Version: 1,
 							Route:   meshcore.RouteDirect,
 							Hash:    3,
-							Hops:    []meshcore.Hop{},
 							Payload: &meshcore.Multipart{
 								Remaining: 1,
 								Type:      meshcore.PayloadAck,
@@ -121,7 +152,6 @@ func TestClient(t *testing.T) {
 							Version: 1,
 							Route:   meshcore.RouteDirect,
 							Hash:    1,
-							Hops:    []meshcore.Hop{},
 							Payload: &meshcore.Encrypted{
 								Type: meshcore.PayloadRequest,
 								Dst:  0x3E,
@@ -151,6 +181,7 @@ func TestClient(t *testing.T) {
 					0xC0,
 				},
 				nil,
+				nil,
 				[]*Frame{
 					{
 						Packet: &meshcore.Packet{},
@@ -174,13 +205,13 @@ func TestClient(t *testing.T) {
 					0xC0,
 				},
 				nil,
+				nil,
 				[]*Frame{
 					{
 						Packet: &meshcore.Packet{
 							Version: 1,
 							Route:   meshcore.RouteDirect,
 							Hash:    3,
-							Hops:    []meshcore.Hop{},
 							Payload: &meshcore.Multipart{
 								Remaining: 1,
 								Type:      meshcore.PayloadAck,
@@ -201,6 +232,7 @@ func TestClient(t *testing.T) {
 					0x2a, 0x80, 0x13, 0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
 					0xC0,
 				},
+				nil,
 				io.EOF,
 				[]*Frame{
 					{
@@ -208,7 +240,6 @@ func TestClient(t *testing.T) {
 							Version: 1,
 							Route:   meshcore.RouteDirect,
 							Hash:    3,
-							Hops:    []meshcore.Hop{},
 							Payload: &meshcore.Multipart{
 								Remaining: 1,
 								Type:      meshcore.PayloadAck,
@@ -226,7 +257,7 @@ func TestClient(t *testing.T) {
 		for _, test := range tests {
 			t.Run(test.desc, func(t *testing.T) {
 				ts := newTransport()
-				client := NewClient(ts, 16)
+				client := NewClient(ts, 16, test.opts...)
 
 				ts.send(test.read, 0)
 
@@ -251,6 +282,7 @@ func TestClient(t *testing.T) {
 		tests := []struct {
 			desc    string
 			read    []byte
+			opts    []ClientOption
 			req     Request
 			res     Response
 			err     error
@@ -265,6 +297,7 @@ func TestClient(t *testing.T) {
 					0x08,
 					0xC0,
 				},
+				nil,
 				RequestGetRadio,
 				&Radio{
 					Frequency: 869618000,
@@ -288,6 +321,7 @@ func TestClient(t *testing.T) {
 					0xF1, 0x08,
 					0xC0,
 				},
+				nil,
 				RequestGetRadio,
 				nil,
 				errors.New("unsupported"),
@@ -312,6 +346,7 @@ func TestClient(t *testing.T) {
 					0x08,
 					0xC0,
 				},
+				nil,
 				RequestGetRadio,
 				&Radio{
 					Frequency: 869618000,
@@ -335,6 +370,7 @@ func TestClient(t *testing.T) {
 					0x8B,
 					0xC0,
 				},
+				nil,
 				RequestGetRadio,
 				nil,
 				errors.New("Radio: invalid response length: needed 10 bytes, got 0"),
@@ -352,7 +388,7 @@ func TestClient(t *testing.T) {
 				ctx := t.Context()
 
 				ts := newTransport()
-				client := NewClient(ts, 16)
+				client := NewClient(ts, 16, test.opts...)
 
 				go ts.send(test.read, 10*time.Millisecond)
 
@@ -390,6 +426,7 @@ func TestClient(t *testing.T) {
 		tests := []struct {
 			desc    string
 			read    []byte
+			opts    []ClientOption
 			packet  *meshcore.Packet
 			done    *TxDone
 			err     error
@@ -403,6 +440,7 @@ func TestClient(t *testing.T) {
 					0xF8, 0x01,
 					0xC0,
 				},
+				nil,
 				&meshcore.Packet{
 					Version: 1,
 					Route:   meshcore.RouteDirect,
@@ -438,6 +476,7 @@ func TestClient(t *testing.T) {
 					0xF8, 0x00,
 					0xC0,
 				},
+				nil,
 				&meshcore.Packet{
 					Version: 1,
 					Route:   meshcore.RouteDirect,
@@ -473,6 +512,7 @@ func TestClient(t *testing.T) {
 					0xF1, 0x07,
 					0xC0,
 				},
+				nil,
 				&meshcore.Packet{
 					Version: 1,
 					Route:   meshcore.RouteDirect,
@@ -507,7 +547,7 @@ func TestClient(t *testing.T) {
 				ctx := t.Context()
 
 				ts := newTransport()
-				client := NewClient(ts, 16)
+				client := NewClient(ts, 16, test.opts...)
 
 				go ts.send(test.read, 10*time.Millisecond)
 

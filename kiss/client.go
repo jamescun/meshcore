@@ -13,12 +13,33 @@ import (
 	"io"
 	"net"
 	"sync"
+	"time"
 
 	"go.jamescun.com/meshcore"
 	"go.jamescun.com/meshcore/internal/kiss"
 
 	"go.bug.st/serial"
 )
+
+// ClientOption is an optional function passed given when initializing a
+// [Client] to provide additional configuration.
+type ClientOption func(*Client)
+
+// RawPayload is a [ClientOption] that disables automatic unmarshaling of the
+// [meshcore.Payload] in received [meshcore.Packet].
+func RawPayload() ClientOption {
+	return func(c *Client) {
+		c.rawPayload = true
+	}
+}
+
+// ReadTimeout is a [ClientOption] that configures a timeout for each read
+// operation, automatically retrying after a timeout.
+func ReadTimeout(timeout time.Duration) ClientOption {
+	return func(c *Client) {
+		c.readTimeout = timeout
+	}
+}
 
 // Client implements a client for the MeshCore KISS Modem Protocol for sending
 // and receiving MeshCore packets, as well as radio configuration.
@@ -32,6 +53,10 @@ type Client struct {
 
 	res   chan *response // channel for transmit/command responses.
 	write sync.Mutex     // ensure one concurrent writer.
+
+	// optional configuration.
+	rawPayload  bool
+	readTimeout time.Duration
 }
 
 // Dial initializes a network connection to the specified address and returns a
@@ -40,13 +65,15 @@ type Client struct {
 //
 // chanSize configures the size of the receiver channel for incoming packets,
 // to be read asynchronously with an operating client.
-func Dial(network, address string, chanSize int) (*Client, error) {
+//
+// Additional configuration may be supplied with one or more [ClientOption].
+func Dial(network, address string, chanSize int, opts ...ClientOption) (*Client, error) {
 	port, err := net.Dial(network, address)
 	if err != nil {
 		return nil, fmt.Errorf("could not connect to device: %w", err)
 	}
 
-	return NewClient(port, chanSize), nil
+	return NewClient(port, chanSize, opts...), nil
 }
 
 // NewClient initializes a new [Client] for sending a receiving raw MeshCore
@@ -55,12 +82,18 @@ func Dial(network, address string, chanSize int) (*Client, error) {
 //
 // chanSize configures the size of the receiver channel for incoming packets,
 // to be read asynchronously with an operating client.
-func NewClient(rwc io.ReadWriteCloser, chanSize int) *Client {
+//
+// Additional configuration may be supplied with one or more [ClientOption].
+func NewClient(rwc io.ReadWriteCloser, chanSize int, opts ...ClientOption) *Client {
 	client := &Client{
 		conn:   kiss.NewConn(rwc),
 		frames: make(chan *Frame, chanSize),
 		done:   make(chan *TxDone, 1),
 		res:    make(chan *response, 1),
+	}
+
+	for _, opt := range opts {
+		opt(client)
 	}
 
 	go client.receiver()
@@ -77,7 +110,9 @@ func NewClient(rwc io.ReadWriteCloser, chanSize int) *Client {
 //
 // By default, the device is opened at 115200 baud, with 8 data bits, no parity
 // bit and 1 stop bit (8N1).
-func Open(device string, chanSize int) (*Client, error) {
+//
+// Additional configuration may be supplied with one or more [ClientOption].
+func Open(device string, chanSize int, opts ...ClientOption) (*Client, error) {
 	port, err := serial.Open(device, &serial.Mode{
 		BaudRate: 115200,
 		DataBits: 8,
@@ -86,7 +121,7 @@ func Open(device string, chanSize int) (*Client, error) {
 		return nil, fmt.Errorf("could not open device: %w", err)
 	}
 
-	return NewClient(port, chanSize), nil
+	return NewClient(port, chanSize, opts...), nil
 }
 
 // Close the connection, including closing the packets channel, allowing it to
@@ -355,7 +390,7 @@ func (c *Client) receiver() {
 	var lastFrame *Frame
 
 	for {
-		frame, err := c.conn.ReadFrame(ctx)
+		frame, err := c.readFrame(ctx)
 		if errors.Is(err, kiss.ErrClosed) || errors.Is(err, net.ErrClosed) {
 			// connection closed, exit.
 			return
@@ -435,9 +470,27 @@ func (c *Client) receiver() {
 				Packet: new(meshcore.Packet),
 			}
 
+			if c.rawPayload {
+				// automatic unmarshaling of the payload disabled.
+				lastFrame.Packet.Payload = new(meshcore.RawPayload)
+			}
+
 			lastFrame.Err = lastFrame.Packet.UnmarshalBinary(frame.Data)
 		}
 	}
+}
+
+// readFrame reads a [kiss.Frame] from the connection, optionally configured
+// with a read timeout in the context if set.
+func (c *Client) readFrame(ctx context.Context) (*kiss.Frame, error) {
+	if c.readTimeout != 0 {
+		var cancel context.CancelFunc
+
+		ctx, cancel = context.WithTimeout(ctx, c.readTimeout)
+		defer cancel()
+	}
+
+	return c.conn.ReadFrame(ctx)
 }
 
 // sendFrame sends [Frame] to the frames channel, or drops it if the buffered
