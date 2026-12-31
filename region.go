@@ -14,10 +14,17 @@ import (
 	"strings"
 )
 
-// ErrScopeUnsupported is returned by [GenerateScope] when given a raw packet
-// that is not of the [RouteTransportFlood] or [RouteTransportDirect] rout
-// type.
-var ErrScopeUnsupported = errors.New("packet scope unsupported")
+var (
+	// ErrScopeUnsupported is returned by [GenerateScope] when given a raw
+	// packet that is not of the [RouteTransportFlood] or
+	// [RouteTransportDirect] route type.
+	ErrScopeUnsupported = errors.New("packet scope unsupported")
+
+	// ErrUnknownRegion is returned when attempting to identify the [Region] a
+	// [Packet] originated using [Regions] but none of the configured [Region]
+	// were a match.
+	ErrUnknownRegion = errors.New("payload from unknown region")
+)
 
 // Region is used to scope [RouteTransportFlood] and [RouteTransportDirect]
 // route types to a geographic area.
@@ -108,6 +115,42 @@ func (r Region) String() string {
 	s.WriteString(")")
 
 	return s.String()
+}
+
+// Regions is a collection of [Region] known to the client to attempt to
+// determine the transport scope configured for the original [Packet].
+type Regions []Region
+
+// Match attempts to find the [Region] a raw [Packet] originated from with a
+// matching [Scope] code, returning the first match.
+//
+// If nothing could be matched, [ErrUnknownRegion] is returned.
+func (rs Regions) Match(raw []byte) (Region, error) {
+	for _, r := range rs {
+		if r.IsScope(raw) {
+			return r, nil
+		}
+	}
+
+	return Region{}, ErrUnknownRegion
+}
+
+// GetByName returns the first [Region] with the given region name, or false if
+// not found.
+func (rs Regions) GetByName(name string) (Region, bool) {
+	if len(name) == 0 {
+		return Region{}, false
+	} else if name[0] != '#' && name[0] != '$' {
+		name = "#" + name
+	}
+
+	for _, r := range rs {
+		if r.name == name {
+			return r, true
+		}
+	}
+
+	return Region{}, false
 }
 
 // Scope is the first two bytes of the SHA-256 HMAC hash of the payload, where
