@@ -240,33 +240,3 @@ func (p *Packet) UnmarshalBinary(raw []byte) error {
 
 	return nil
 }
-
-// cutPayload is a helper to skip the packet and return the payload type and a
-// slice of the raw packet containing only the payload.
-func cutPayload(raw []byte) (PayloadType, []byte, error) {
-	if len(raw) < 2 {
-		return 0, nil, fmt.Errorf("packet: needed at least 2 bytes, got %d", len(raw))
-	}
-
-	pt := PayloadType(raw[0]&0x3C) >> 2
-	route := RouteType(raw[0] & 0x03)
-	if route == RouteTransportFlood || route == RouteTransportDirect {
-		if len(raw) < 6 {
-			return 0, nil, fmt.Errorf("packet: needed at least 6 bytes, got %d", len(raw))
-		}
-
-		raw = raw[5:]
-	} else {
-		raw = raw[1:]
-	}
-
-	// calculate length of hops in packet.
-	hops := (raw[0] & 0x3F) * (((raw[0] & 0xC0) >> 6) + 1)
-	raw = raw[1:]
-
-	if len(raw) < int(hops) {
-		return 0, nil, fmt.Errorf("packet: %w: needed %d bytes, got %d", ErrInvalidHop, hops, len(raw))
-	}
-
-	return pt, raw[hops:], nil
-}

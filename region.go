@@ -11,6 +11,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -19,6 +20,10 @@ var (
 	// packet that is not of the [RouteTransportFlood] or
 	// [RouteTransportDirect] route type.
 	ErrScopeUnsupported = errors.New("packet scope unsupported")
+
+	// ErrInvalidRegion is returned when attempting to use a region name that
+	// is empty or contains invalid characters.
+	ErrInvalidRegion = errors.New("invalid region")
 
 	// ErrUnknownRegion is returned when attempting to identify the [Region] a
 	// [Packet] originated using [Regions] but none of the configured [Region]
@@ -41,17 +46,27 @@ type Region struct {
 func NewRegion(name string) (r Region) {
 	if len(name) == 0 {
 		panic("region name cannot be empty")
+	}
+
+	r.name = regionName(name)
+
+	// generate SHA-256 sum of region name for hash.
+	sum := sha256.Sum256([]byte(r.name))
+	copy(r.hash[:], sum[:])
+
+	return
+}
+
+// regionName normalizes the name of a region, prepending # if neither # nor $
+// are set.
+func regionName(name string) string {
+	if len(name) == 0 {
+		return ""
 	} else if name[0] != '#' && name[0] != '$' {
 		name = "#" + name
 	}
 
-	r.name = name
-
-	// generate SHA-256 sum of region name for hash.
-	sum := sha256.Sum256([]byte(name))
-	copy(r.hash[:], sum[:])
-
-	return
+	return name
 }
 
 // Name returns the name of the region.
@@ -64,43 +79,30 @@ func (r Region) Hash() [16]byte {
 	return r.hash
 }
 
-// IsScope calculates the [Scope] configured by [Region] on the given raw
-// packet, returning true if the packet likely originated in this region.
+// GenerateScope calculates the [Scope] for the given [Payload] and the
+// configured [Region].
 //
-// Invalid packets are ignored, and false is returned.
+// The [Payload] will be marshaled to calculate it's SHA-256 HMAC signature for
+// the region name, it may be given a [RawPayload] to avoid doubling marshaling
+// for transmitted packets.
+func (r Region) GenerateScope(payload Payload) (Scope, error) {
+	return generateScope(payload, r.hash[:])
+}
+
+// MatchScope calculates the [Scope] for the given [Payload] for the configured
+// [Region], returning nil if given [Scope] is a likely match for this region.
 //
 // Note: only two bytes of the scope are included in a packet, so this is a
 // probabilistic match.
-func (r Region) IsScope(raw []byte) bool {
-	scope, err := generateScope(raw, r.hash[:])
-	if errors.Is(err, ErrScopeUnsupported) {
-		return false
-	} else if err != nil {
-		return false
-	}
-
-	return raw[1] == scope[0] && raw[2] == scope[1]
-}
-
-// SetScope applies the [Scope] configured by [Region] on the given raw packet,
-// taking the raw packet as the payload has to be marshaled before it can be
-// calculated.
-//
-// The packet will be updated in place, it is assumed to have been marshaled
-// with a zero value scope, if not, it will be overwritten.
-//
-// Packets not of the [RouteTransportFlood] or [RouteTransportDirect] route
-// type will be ignored.
-func (r Region) SetScope(raw []byte) error {
-	scope, err := generateScope(raw, r.hash[:])
-	if errors.Is(err, ErrScopeUnsupported) {
-		return nil
-	} else if err != nil {
+func (r Region) MatchScope(scope Scope, payload Payload) error {
+	target, err := generateScope(payload, r.hash[:])
+	if err != nil {
 		return err
 	}
 
-	raw[1] = scope[0]
-	raw[2] = scope[1]
+	if scope != target {
+		return ErrUnknownRegion
+	}
 
 	return nil
 }
@@ -121,13 +123,29 @@ func (r Region) String() string {
 // determine the transport scope configured for the original [Packet].
 type Regions []Region
 
-// Match attempts to find the [Region] a raw [Packet] originated from with a
+// MatchScope attempts to find the [Region] a [Payload] originated from with a
 // matching [Scope] code, returning the first match.
 //
+// The [Payload] will be marshaled to calculate it's SHA-256 HMAC signature for
+// the region name, it may be given a [RawPayload] to avoid doubling
+// marshaling.
+//
 // If nothing could be matched, [ErrUnknownRegion] is returned.
-func (rs Regions) Match(raw []byte) (Region, error) {
+func (rs Regions) MatchScope(scope Scope, payload Payload) (Region, error) {
+	if _, ok := payload.(*RawPayload); !ok {
+		// marshal payload once to avoid marshaling for each check, if not
+		// already a RawPayload.
+		data, err := payload.MarshalBinary()
+		if err != nil {
+			return Region{}, fmt.Errorf("marshal: %w", err)
+		}
+
+		payload = &RawPayload{Type: payload.PayloadType(), Data: data}
+	}
+
 	for _, r := range rs {
-		if r.IsScope(raw) {
+		err := r.MatchScope(scope, payload)
+		if err == nil {
 			return r, nil
 		}
 	}
@@ -140,9 +158,9 @@ func (rs Regions) Match(raw []byte) (Region, error) {
 func (rs Regions) GetByName(name string) (Region, bool) {
 	if len(name) == 0 {
 		return Region{}, false
-	} else if name[0] != '#' && name[0] != '$' {
-		name = "#" + name
 	}
+
+	name = regionName(name)
 
 	for _, r := range rs {
 		if r.name == name {
@@ -157,36 +175,45 @@ func (rs Regions) GetByName(name string) (Region, bool) {
 // the key is the regional identifier for scoping flood packets.
 type Scope [2]byte
 
-// GenerateScope calculates the [Scope] for a raw packet for the given name.
-// The scope is the first two bytes of the SHA-256 HMAC hash, where the key is
-// the first 16 bytes of the SHA-256 hash of the name.
+// GenerateScope calculates the [Scope] for a [Payload] and the given region
+// name.
 //
-// Packets not of the [RouteTransportFlood] or [RouteTransportDirect] route
-// type, [ErrScopeUnsupported] is returned.
-func GenerateScope(raw []byte, name string) (Scope, error) {
+// The [Payload] will be marshaled to calculate it's SHA-256 HMAC signature for
+// the region name, it may be given a [RawPayload] to avoid doubling marshaling
+// for transmitted packets.
+func GenerateScope(payload Payload, name string) (Scope, error) {
+	if len(name) == 0 {
+		return Scope{}, ErrInvalidRegion
+	}
+
+	name = regionName(name)
+
 	// calculate SHA-256 hash of scope node for HMAC secret.
 	key := sha256.Sum256([]byte(name))
 
-	return generateScope(raw, key[:16])
+	return generateScope(payload, key[:16])
 }
 
-func generateScope(raw []byte, key []byte) (scope Scope, err error) {
-	pt, payload, err := cutPayload(raw)
-	if err != nil {
-		return
+func generateScope(payload Payload, key []byte) (scope Scope, err error) {
+	var pt PayloadType
+	var data []byte
+
+	if rp, ok := payload.(*RawPayload); ok {
+		pt = rp.Type
+		data = rp.Data
+	} else {
+		pt = payload.PayloadType()
+		data, err = payload.MarshalBinary()
+		if err != nil {
+			err = fmt.Errorf("marshal: %w", err)
+			return
+		}
 	}
 
-	route := RouteType(raw[0] & 0x03)
-	if route != RouteTransportFlood && route != RouteTransportDirect {
-		// not a packet that contains transport codes.
-		err = ErrScopeUnsupported
-		return
-	}
-
-	// calculate SHA-256 HMAC for scope name.
+	// calculate SHA-256 HMAC signature of payload.
 	hash := hmac.New(sha256.New, key)
 	hash.Write([]byte{uint8(pt)})
-	hash.Write(payload)
+	hash.Write(data)
 
 	sum := hash.Sum(nil)
 	copy(scope[:], sum)
