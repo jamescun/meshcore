@@ -8,6 +8,8 @@ package meshcore
 
 import (
 	"testing"
+
+	"github.com/google/go-cmp/cmp"
 )
 
 func TestHops(t *testing.T) {
@@ -131,4 +133,45 @@ func TestHops(t *testing.T) {
 			})
 		}
 	})
+}
+
+// expect asserts that the target value is equal to the expected value.
+func expect(t *testing.T, expected, target any, opts ...cmp.Option) bool {
+	t.Helper()
+
+	if !cmp.Equal(expected, target, opts...) {
+		t.Error(cmp.Diff(expected, target, opts...))
+		return false
+	}
+
+	return true
+}
+
+// expectError asserts that the target error is nil if the expected error is
+// nil, returning true; or asserts that the stringified target error is equal
+// to the stringified expected error, always returning false.
+func expectError(t *testing.T, expected, target error) bool {
+	t.Helper()
+
+	if expected == nil {
+		if target != nil {
+			t.Error("unexpected error:", target)
+			return false
+		}
+
+		return true
+	}
+
+	if target == nil {
+		t.Error("expected error")
+	} else {
+		a := expected.Error()
+		b := target.Error()
+
+		if a != b {
+			t.Errorf("expected error:\n%s\ngot:\n%s", a, b)
+		}
+	}
+
+	return false
 }
