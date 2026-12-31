@@ -9,26 +9,114 @@ package meshcore
 import (
 	"encoding/binary"
 	"fmt"
+	"math"
 	"slices"
 	"time"
 )
 
-// Message contains a plaintext message exchanged between two nodes.
+// Datagram contains the plaintext contents of a [GroupData] payload.
+//
+// References:
+//   - https://docs.meshcore.io/payloads/#group-datagram
+type Datagram struct {
+	// Type is type of datagram.
+	Type GroupDataType
+
+	// Data is the plaintext contents of the database.
+	Data []byte
+}
+
+// AppendBinary appends the plaintext group datagram to bytes.
+//
+// An error is returned if the length of data exceeds a uint8.
+func (d *Datagram) AppendBinary(b []byte) ([]byte, error) {
+	b = binary.LittleEndian.AppendUint16(b, uint16(d.Type))
+
+	length := len(d.Data)
+	if length > math.MaxUint8 {
+		return nil, fmt.Errorf("data length exceeds uint8, got %d", length)
+	}
+
+	b = append(b, uint8(length))
+	b = append(b, d.Data...)
+
+	return b, nil
+}
+
+// Encrypted returns false.
+func (d *Datagram) Encrypted() bool {
+	return false
+}
+
+// Length returns the marshaled length of the plaintext group datagram.
+func (d *Datagram) Length() int {
+	return 3 + len(d.Data)
+}
+
+// MarshalBinary marshals the plaintext group datagram to bytes.
+//
+// An error is returned if the length of the data exceeds a uint8.
+func (d *Datagram) MarshalBinary() ([]byte, error) {
+	return d.AppendBinary(make([]byte, 0, d.Length()))
+}
+
+// PayloadType is the [PayloadType] of the outer [Payload] that carries this
+// message.
+func (d *Datagram) PayloadType() PayloadType {
+	return PayloadGroupData
+}
+
+// UnmarshalBinary unmarshals the plaintext group datagram from bytes.
+//
+// It must be given at least 3 bytes.
+func (d *Datagram) UnmarshalBinary(raw []byte) error {
+	if len(raw) < 3 {
+		return fmt.Errorf("needed at least 3 bytes, got %d", len(raw))
+	}
+
+	d.Type = GroupDataType(binary.LittleEndian.Uint16(raw))
+
+	length := int(raw[2])
+	raw = raw[3:]
+	if len(raw) < length {
+		return fmt.Errorf("data needed %d bytes, got %d", length, len(raw))
+	}
+
+	d.Data = slices.Clone(raw[:length])
+	return nil
+}
+
+// Message contains a plaintext message exchanged between two nodes, or from
+// one node to a group identified by the first byte of the channels hash.
 //
 // References:
 //   - https://docs.meshcore.io/payloads/#plain-text-message
+//   - https://docs.meshcore.io/payloads/#group-text-message
 type Message struct {
+	// Group configures if this message was sent to a single node or a channel.
+	//
+	// Note: this is only used during marshaling.
+	Group bool
+
 	// Timestamp is the time the message was sent at, relative to the sending
 	// node's clock.
 	Timestamp time.Time
 
 	// Type is the type of plaintext message.
+	//
+	// Note: for group messages, this is almost always [MessageText].
 	Type MessageType
 
 	// Attempt is the number of attempts to send this message, up to 4.
 	Attempt uint8
 
 	// Content is the plaintext message itself.
+	//
+	// Note: for group messages, the content is usually formatted:
+	//
+	//	<sender name>: <message>
+	//
+	// although be aware the sender name is unauthenticated.
 	Content string
 }
 
@@ -59,6 +147,10 @@ func (m *Message) MarshalBinary() ([]byte, error) {
 // PayloadType is the [PayloadType] of the outer [Payload] that carries this
 // message.
 func (m *Message) PayloadType() PayloadType {
+	if m.Group {
+		return PayloadGroupMessage
+	}
+
 	return PayloadMessage
 }
 

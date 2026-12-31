@@ -50,9 +50,19 @@ func UnmarshalPayload(pt PayloadType, encrypted bool, raw []byte) (Payload, erro
 	case PayloadControl:
 		payload = new(Control)
 	case PayloadGroupData:
-		payload = new(GroupData)
+		if encrypted {
+			payload = new(GroupData)
+		} else {
+			payload = new(Datagram)
+		}
+
 	case PayloadGroupMessage:
-		payload = new(GroupMessage)
+		if encrypted {
+			payload = new(GroupMessage)
+		} else {
+			payload = &Message{Group: true}
+		}
+
 	case PayloadMultipart:
 		payload = new(Multipart)
 
