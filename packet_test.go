@@ -979,6 +979,45 @@ func TestPacket(t *testing.T) {
 			})
 		}
 	})
+
+	t.Run("UnmarshalBinary/RawPayload", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			raw      []byte
+			expected *Packet
+			err      error
+		}{
+			// source: https://corescope.scotmesh.net/#/packets/ccc88f01419595d9
+			{
+				"Multipart",
+				[]byte{
+					0x2a, 0x80, 0x13, 0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
+				},
+				&Packet{
+					Version: 1,
+					Route:   RouteDirect,
+					Hash:    3,
+					Payload: &RawPayload{Type: PayloadMultipart, Data: []byte{
+						0x13, 0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
+					}},
+				},
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := &Packet{
+					Payload: new(RawPayload),
+				}
+
+				err := target.UnmarshalBinary(test.raw)
+				if expectError(t, test.err, err) {
+					expect(t, test.expected, target, cmpopts.EquateComparable(Hop{}))
+				}
+			})
+		}
+	})
 }
 
 func TestCutPayload(t *testing.T) {
