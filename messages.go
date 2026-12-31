@@ -41,6 +41,11 @@ func (m *Message) AppendBinary(b []byte) ([]byte, error) {
 	return b, nil
 }
 
+// Encrypted returns false.
+func (m *Message) Encrypted() bool {
+	return false
+}
+
 // Length returns the marshaled length of the plaintext message.
 func (m *Message) Length() int {
 	return 5 + len(m.Content)
@@ -115,6 +120,11 @@ func (p *Path) AppendBinary(b []byte) ([]byte, error) {
 	}
 
 	return b, nil
+}
+
+// Encrypted returns false.
+func (p *Path) Encrypted() bool {
+	return false
 }
 
 // Length returns the marshaled length of the plaintext returned path.
@@ -196,6 +206,11 @@ func (r *Request) AppendBinary(b []byte) ([]byte, error) {
 	return b, nil
 }
 
+// Encrypted returns false.
+func (r *Request) Encrypted() bool {
+	return false
+}
+
 // Length returns the marshaled length of the plaintext request.
 func (r *Request) Length() int {
 	return 5 + len(r.Data)
@@ -241,6 +256,11 @@ type Response struct {
 func (r *Response) AppendBinary(b []byte) ([]byte, error) {
 	b = append(b, r.Data...)
 	return b, nil
+}
+
+// Encrypted returns false.
+func (r *Response) Encrypted() bool {
+	return false
 }
 
 // Length returns the marshaled length of the plaintext response.

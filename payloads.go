@@ -21,6 +21,9 @@ type Payload interface {
 	encoding.BinaryMarshaler
 	encoding.BinaryUnmarshaler
 
+	// Encrypted returns true if the payload contains an encrypted body.
+	Encrypted() bool
+
 	// Length returns the marshaled length of the payload.
 	Length() int
 
@@ -126,6 +129,11 @@ func (a *Advert) AppendBinary(b []byte) ([]byte, error) {
 	}
 
 	return b, nil
+}
+
+// Encrypted returns false.
+func (a *Advert) Encrypted() bool {
+	return false
 }
 
 // Length returns the marshaled length of the payload.
@@ -311,6 +319,11 @@ func (a *Ack) AppendBinary(b []byte) ([]byte, error) {
 	return b, nil
 }
 
+// Encrypted returns false.
+func (a *Ack) Encrypted() bool {
+	return false
+}
+
 // Length returns the marshaled length of the payload.
 func (a *Ack) Length() int {
 	return 4
@@ -365,6 +378,11 @@ func (ar *AnonRequest) AppendBinary(b []byte) ([]byte, error) {
 	b = append(b, ar.Data...)
 
 	return b, nil
+}
+
+// Encrypted returns true.
+func (ar *AnonRequest) Encrypted() bool {
+	return true
 }
 
 // Length returns the marshaled length of the payload.
@@ -424,6 +442,11 @@ func (c *Control) AppendBinary(b []byte) ([]byte, error) {
 	}
 
 	return b, nil
+}
+
+// Encrypted returns false.
+func (c *Control) Encrypted() bool {
+	return false
 }
 
 // Length returns the marshaled length of the payload.
@@ -759,6 +782,11 @@ func (e *Encrypted) AppendBinary(b []byte) ([]byte, error) {
 	return b, nil
 }
 
+// Encrypted returns true.
+func (e *Encrypted) Encrypted() bool {
+	return true
+}
+
 // Length returns the marshaled length of the payload.
 func (e *Encrypted) Length() int {
 	return 4 + len(e.Data)
@@ -813,6 +841,11 @@ func (gd *GroupData) AppendBinary(b []byte) ([]byte, error) {
 	b = append(b, gd.Data...)
 
 	return b, nil
+}
+
+// Encrypted returns true.
+func (gd *GroupData) Encrypted() bool {
+	return true
 }
 
 // Length returns the marshaled length of the payload.
@@ -870,6 +903,11 @@ func (gm *GroupMessage) AppendBinary(b []byte) ([]byte, error) {
 	return b, nil
 }
 
+// Encrypted returns true.
+func (gm *GroupMessage) Encrypted() bool {
+	return true
+}
+
 // Length returns the marshaled length of the payload.
 func (gm *GroupMessage) Length() int {
 	return 3 + len(gm.Data)
@@ -922,6 +960,11 @@ func (m *Multipart) AppendBinary(b []byte) ([]byte, error) {
 	return b, nil
 }
 
+// Encrypted returns false.
+func (m *Multipart) Encrypted() bool {
+	return false
+}
+
 // Length returns the marshaled length of the payload.
 func (m *Multipart) Length() int {
 	return 1 + len(m.Data)
@@ -958,7 +1001,8 @@ type RawPayload struct {
 	// Type is the type of the raw payload.
 	Type PayloadType
 
-	// Data is the raw data of the payload.
+	// Data is the raw data of the payload. If the payload requires encryption,
+	// this must be performed manually.
 	Data []byte
 }
 
@@ -966,6 +1010,11 @@ type RawPayload struct {
 func (rp *RawPayload) AppendBinary(b []byte) ([]byte, error) {
 	b = append(b, rp.Data...)
 	return b, nil
+}
+
+// Encrypted returns false.
+func (rp *RawPayload) Encrypted() bool {
+	return false
 }
 
 // Length returns the marshaled length of the payload.
