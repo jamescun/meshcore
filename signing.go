@@ -118,6 +118,11 @@ func ParsePublicKey(str string) (pub PublicKey, err error) {
 	return
 }
 
+// Hop initializes a 3-byte [Hop] from the public key.
+func (pk PublicKey) Hop() Hop {
+	return Hop{len: 3, hash: [3]byte{pk[0], pk[1], pk[2]}}
+}
+
 // IsZero returns true if the public key is uninitialized.
 func (pk PublicKey) IsZero() bool {
 	for _, b := range pk {
