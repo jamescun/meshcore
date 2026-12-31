@@ -191,6 +191,13 @@ func generateScope(raw []byte, key []byte) (scope Scope, err error) {
 	sum := hash.Sum(nil)
 	copy(scope[:], sum)
 
+	// scope codes 0x0000 and 0xFFFF are reserved.
+	if scope[0] == 0x00 && scope[1] == 0x00 {
+		return Scope{0x00, 0x01}, nil
+	} else if scope[0] == 0xFF && scope[1] == 0xFF {
+		return Scope{0xFF, 0xFE}, nil
+	}
+
 	return
 }
 
