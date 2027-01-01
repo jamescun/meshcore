@@ -1,5 +1,5 @@
 
-->> {{ fg "cyan" }}{{ .Packet.Route }}:{{ reset }} {{ bold }}{{ fg "green" }}{{ .Type }}{{ reset }}{{ if .Region }} {{ faint }}scope={{ reset }}{{ .Region.Name }}{{ else }}{{ if ne .Packet.Scope.IsZero true }} {{ faint }}scope={{ reset }}0x{{ .Packet.Scope.String }}{{ end }}{{ end }} {{ faint }}SNR={{ reset }}{{ ink .SNR }}{{ printf "%.2f" .SNR }}{{ reset }} {{ faint }}RSSI={{ reset }}{{ .RSSI }} {{ faint }}v{{ .Packet.Version }} @{{ reset }} {{ .At.Format "15:04:05" }}{{ if .Packet.Payload.Encrypted }}{{ fg "yellow" }} (encrypted){{ reset }}{{ end }}
+->> {{ fg "cyan" }}{{ .Packet.Route }}:{{ reset }} {{ bold }}{{ fg "green" }}{{ .Type }}{{ reset }}{{ if .Region }} {{ faint }}scope={{ reset }}{{ .Region.Name }}{{ else }}{{ if ne .Packet.Scope.IsZero true }} {{ faint }}scope={{ reset }}0x{{ .Packet.Scope.String }}{{ end }}{{ end }} {{ faint }}SNR={{ reset }}{{ ink .SNR }}{{ printf "%.2f" .SNR }}{{ reset }} {{ faint }}RSSI={{ reset }}{{ .RSSI }} {{ faint }}v{{ .Packet.Version }} @{{ reset }} {{ .At.Format "15:04:05" }}{{ if eq .Packet.Decrypted nil }}{{ fg "yellow" }} (encrypted){{ reset }}{{ end }}
     {{ faint }}Path ({{ .Packet.Hash }}-byte):{{ reset }} {{ range $i, $hop := .Packet.Hops }}{{ if $i }} -> {{ end }}{{ bold }}0x{{ $hop }}{{ reset }}{{ end }}
 {{ if eq .Type "ack" }}
     {{ faint }}Checksum:{{ reset }} {{ bold }}0x{{ .Packet.Payload.Checksum | hex }}{{ reset }}
@@ -20,12 +20,12 @@
     {{ faint }}Message:{{ reset }} -> {{ bold }}0x{{ .Packet.Payload.Channel | hex }}{{ reset }}
     {{ faint }}Encrypted: length={{ reset }}{{ len .Packet.Payload.Data }} {{ faint }}mac={{ reset }}0x{{ .Packet.Payload.MAC.String }}
 {{ dump 8 .Packet.Payload.Data -}}
-{{ else if eq .Type "group_message" }}{{ if .Packet.Payload.Encrypted }}
+{{ else if eq .Type "group_message" }}{{ if .Packet.Decrypted }}
+    {{ faint }}Channel:{{ reset }} {{ bold }}{{ .Channel.Name }}{{ reset }} 0x{{ .Channel.Hash | hex }} {{ faint }}@ {{ .Packet.Decrypted.Timestamp.Format "15:04:05" }}{{ reset }}
+    {{ faint }}Message:{{ reset }} {{ italic }}{{ fg "yellow" }}"{{ .Packet.Decrypted.Content }}"{{ reset }}
+{{ else }}
     {{ faint }}Message:{{ reset }} -> {{ bold }}0x{{ .Packet.Payload.Channel | hex }}{{ reset }}
     {{ faint }}Encrypted: length={{ reset }}{{ len .Packet.Payload.Data }} {{ faint }}mac={{ reset }}0x{{ .Packet.Payload.MAC.String }}
 {{ dump 8 .Packet.Payload.Data -}}
-{{ else }}
-    {{ faint }}Channel:{{ reset }} {{ bold }}{{ .Channel.Name }}{{ reset }} 0x{{ .Channel.Hash | hex }} {{ faint }}@ {{ .Packet.Payload.Timestamp.Format "15:04:05" }}{{ reset }}
-    {{ faint }}Message:{{ reset }} {{ italic }}{{ fg "yellow" }}"{{ .Packet.Payload.Content }}"{{ reset }}
 {{ end -}}
 {{ end -}}

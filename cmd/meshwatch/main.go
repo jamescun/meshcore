@@ -36,6 +36,13 @@ OPTIONS:
 
 ENVIRONMENT:
   NO_COLOR=<any>  force disable colored output.
+
+EXAMPLES:
+  meshwatch --device /dev/ttyACM0 --channels scotland --regions sco,gla
+
+NOTES:
+  The Public channel is always configured, even when --channels is not
+  specified.
 `
 
 var (
@@ -163,7 +170,7 @@ func run(stdout, stderr io.Writer, devicePath, channelList, regionList string, c
 				channel, msg, err := channels.Decrypt(payload)
 				if err == nil {
 					data.Channel = new(channel)
-					data.Packet.Payload = msg
+					data.Packet.Decrypted = msg
 				}
 			}
 
