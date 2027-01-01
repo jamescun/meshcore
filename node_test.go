@@ -254,6 +254,112 @@ func TestNode(t *testing.T) {
 }
 
 func TestNodes(t *testing.T) {
+	t.Run("Decrypt", func(t *testing.T) {
+		tests := []struct {
+			desc      string
+			nodes     Nodes
+			encrypted *Encrypted
+			dst       *Node
+			src       *Node
+			payload   Payload
+			err       error
+		}{
+			{
+				"Nil",
+				nil,
+				&Encrypted{
+					Type: PayloadMessage,
+					Dst:  0xAB,
+					Src:  0x65,
+					MAC:  MAC{0x4B, 0x27},
+					Data: []byte{
+						0x0d, 0xc8, 0x2f, 0xeb, 0x77, 0xfb, 0xbf, 0xbd, 0x95,
+						0x84, 0x62, 0xfd, 0xfb, 0xaf, 0x28, 0x9f,
+					},
+				},
+				&Node{},
+				&Node{},
+				nil,
+				errors.New("unknown node 0xAB"),
+			},
+			{
+				"Empty",
+				Nodes{},
+				&Encrypted{
+					Type: PayloadMessage,
+					Dst:  0xAB,
+					Src:  0x65,
+					MAC:  MAC{0x4B, 0x27},
+					Data: []byte{
+						0x0d, 0xc8, 0x2f, 0xeb, 0x77, 0xfb, 0xbf, 0xbd, 0x95,
+						0x84, 0x62, 0xfd, 0xfb, 0xaf, 0x28, 0x9f,
+					},
+				},
+				&Node{},
+				&Node{},
+				nil,
+				errors.New("unknown node 0xAB"),
+			},
+			{
+				"Found",
+				Nodes{
+					LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+					RemoteNode(NodeChat, "Jamie", MustParsePublicKey("6561e47063b44e94231c2bdd9edd99f98343cc0865bac51d51c64cab8087893f")),
+				},
+				&Encrypted{
+					Type: PayloadMessage,
+					Dst:  0xAB,
+					Src:  0x65,
+					MAC:  MAC{0x4B, 0x27},
+					Data: []byte{
+						0x0d, 0xc8, 0x2f, 0xeb, 0x77, 0xfb, 0xbf, 0xbd, 0x95,
+						0x84, 0x62, 0xfd, 0xfb, 0xaf, 0x28, 0x9f,
+					},
+				},
+				LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				RemoteNode(NodeChat, "Jamie", MustParsePublicKey("6561e47063b44e94231c2bdd9edd99f98343cc0865bac51d51c64cab8087893f")),
+				&Message{
+					Timestamp: time.Date(2027, 1, 1, 18, 44, 12, 0, time.UTC),
+					Type:      MessageText,
+					Content:   "Test",
+				},
+				nil,
+			},
+			{
+				"NotFound",
+				Nodes{
+					LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+					RemoteNode(NodeChat, "Test2", MustParsePublicKey("abc123abc123abc123abc123abc123abc123abc123abc123abc123abc123abc1")),
+				},
+				&Encrypted{
+					Type: PayloadMessage,
+					Dst:  0xAB,
+					Src:  0x65,
+					MAC:  MAC{0x4B, 0x27},
+					Data: []byte{
+						0x0d, 0xc8, 0x2f, 0xeb, 0x77, 0xfb, 0xbf, 0xbd, 0x95,
+						0x84, 0x62, 0xfd, 0xfb, 0xaf, 0x28, 0x9f,
+					},
+				},
+				&Node{},
+				&Node{},
+				nil,
+				errors.New("unknown sender 0x65"),
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				dst, src, payload, err := test.nodes.Decrypt(test.encrypted)
+				if expectError(t, test.err, err) {
+					expect(t, test.dst, dst, cmpopts.EquateComparable(Node{}))
+					expect(t, test.src, src, cmpopts.EquateComparable(Node{}))
+					expect(t, test.payload, payload)
+				}
+			})
+		}
+	})
+
 	t.Run("Update", func(t *testing.T) {
 		tests := []struct {
 			desc     string

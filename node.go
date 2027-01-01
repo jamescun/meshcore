@@ -9,14 +9,32 @@ package meshcore
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
 )
 
-// ErrNoPrivateKey is returned when attempting a signing or encryption method
-// on a [Node] which has no [PrivateKey] configured.
-var ErrNoPrivateKey = errors.New("no private key")
+var (
+	// ErrNoPrivateKey is returned when attempting a signing or encryption
+	// method on a [Node] which has no [PrivateKey] configured.
+	ErrNoPrivateKey = errors.New("no private key")
+
+	// ErrUnknownNode is returned when attempting to decrypt an [Encrypted]
+	// payload using [Nodes], but there was no local [Node] configured for the
+	// destination hash.
+	ErrUnknownNode = errors.New("unknown node")
+
+	// ErrUnknownSender is returned when attempting to decrypt an [Encrypted]
+	// payload using [Nodes], but there was no remote [Node] configured for the
+	// source hash.
+	ErrUnknownSender = errors.New("unknown sender")
+
+	// ErrUnknownEncryptionKey is returned when attempting to decrypt an
+	// [Encrypted] using [Nodes], but not pair of local to remote [Node] could
+	// successfully decrypt it.
+	ErrUnknownEncryptionKey = errors.New("unknown encryption key")
+)
 
 // Node contains the configuration for a node on the MeshCore network, either a
 // local node containing a private key for signing and decryption, or only a
@@ -234,11 +252,71 @@ func (n *Node) Verify(payload Signable, sig Signature) (bool, error) {
 // It is not safe for concurrent use.
 type Nodes []*Node
 
+// Decrypt is used to attempt to decrypt an [Encrypted] payload using the local
+// [Node] configured in [Nodes], returning the destination and source [Node]
+// that successfully decrypted the payload and the payload itself.
+//
+// If the source hash does not match any configured [Node], [ErrUnknownSender]
+// is returned; if the destination hash does not match any local [Node],
+// [ErrUnknownNode] is returned.
+func (ns Nodes) Decrypt(encrypted *Encrypted) (dst, src *Node, payload Payload, err error) {
+	dstList := ns.getLocalByHash(encrypted.Dst)
+	if len(dstList) == 0 {
+		err = fmt.Errorf("%w 0x%02X", ErrUnknownNode, encrypted.Dst)
+		return
+	}
+
+	srcList := ns.GetByHash(encrypted.Src)
+	if len(srcList) == 0 {
+		err = fmt.Errorf("%w 0x%02X", ErrUnknownSender, encrypted.Src)
+		return
+	}
+
+	// TODO(jc): cache derived shared secrets between known nodes.
+	for _, dst = range dstList {
+		for _, src = range srcList {
+			var secret SharedSecret
+			secret, err = dst.SharedSecret(src.publicKey)
+			if err != nil {
+				err = fmt.Errorf(
+					"could not derive secret between local 0x%02X and remote 0x%02X: %w",
+					dst.publicKey[0], src.publicKey[0], err,
+				)
+				return
+			}
+
+			payload, err = secret.Decrypt(encrypted.Type, encrypted.MAC, encrypted.Data)
+			if err != nil {
+				// payload was not encrypted between these peers, ignore
+				continue
+			}
+
+			return
+		}
+	}
+
+	err = fmt.Errorf(
+		"could not decrypt payload between local 0x%02X and remote 0x%02X: %w",
+		encrypted.Dst, encrypted.Src, ErrUnknownEncryptionKey,
+	)
+	return
+}
+
 // GetByHash returns all the [Node] in [Nodes] whose [PublicKey] is a partial
 // for a hash byte, if any.
 func (ns Nodes) GetByHash(hash byte) (nodes Nodes) {
 	for _, n := range ns {
 		if n.publicKey[0] == hash {
+			nodes = append(nodes, n)
+		}
+	}
+
+	return
+}
+
+func (ns Nodes) getLocalByHash(hash byte) (nodes Nodes) {
+	for _, n := range ns {
+		if n.publicKey[0] == hash && n.Local() {
 			nodes = append(nodes, n)
 		}
 	}
