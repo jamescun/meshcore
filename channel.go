@@ -108,13 +108,39 @@ func (c Channel) IsZero() bool {
 	return c.name == "" && c.hash == 0x00 && c.secret.IsZero()
 }
 
-// Decrypt is used to decrypt an encrypted [GroupMessage] using the configured
-// channel shared secret, returning the decrypted [Message], or an error.
+// DecryptDatagram is used to decrypt an encrypted [GroupData] using the
+// configured channel shared secret, returning the decrypted [Datagram], or an
+// error.
 //
 // If the channel hashes do not match, [ErrChannelMismatch] is returned. This
 // may occur when two configured channels share the same hash, and the other
 // should be attempted.
-func (c Channel) Decrypt(gm *GroupMessage) (*Message, error) {
+func (c Channel) DecryptDatagram(gd *GroupData) (*Datagram, error) {
+	if c.hash != gd.Channel {
+		return nil, fmt.Errorf("%w, expected channel 0x%02X, got 0x%02X", ErrChannelMismatch, c.hash, gd.Channel)
+	}
+
+	payload, err := c.secret.Decrypt(PayloadGroupData, gd.MAC, gd.Data)
+	if err != nil {
+		return nil, err
+	}
+
+	msg, ok := payload.(*Datagram)
+	if !ok {
+		return nil, fmt.Errorf("expected Datagram payload, got %T", payload)
+	}
+
+	return msg, nil
+}
+
+// DecryptMessage is used to decrypt an encrypted [GroupMessage] using the
+// configured channel shared secret, returning the decrypted [Message], or an
+// error.
+//
+// If the channel hashes do not match, [ErrChannelMismatch] is returned. This
+// may occur when two configured channels share the same hash, and the other
+// should be attempted.
+func (c Channel) DecryptMessage(gm *GroupMessage) (*Message, error) {
 	if c.hash != gm.Channel {
 		return nil, fmt.Errorf("%w, expected channel 0x%02X, got 0x%02X", ErrChannelMismatch, c.hash, gm.Channel)
 	}
@@ -132,9 +158,24 @@ func (c Channel) Decrypt(gm *GroupMessage) (*Message, error) {
 	return msg, nil
 }
 
-// Encrypt is used to encrypt a plaintext [Message] using the configured
+// EncryptDatagram is used to encrypt a plaintext [Datagram] using the
+// configured channel hash and shared secret.
+func (c Channel) EncryptDatagram(msg *Datagram) (*GroupData, error) {
+	mac, data, err := c.secret.Encrypt(msg)
+	if err != nil {
+		return nil, err
+	}
+
+	return &GroupData{
+		Channel: c.hash,
+		MAC:     mac,
+		Data:    data,
+	}, nil
+}
+
+// EncryptMessage is used to encrypt a plaintext [Message] using the configured
 // channel hash and shared secret.
-func (c Channel) Encrypt(msg *Message) (*GroupMessage, error) {
+func (c Channel) EncryptMessage(msg *Message) (*GroupMessage, error) {
 	mac, data, err := c.secret.Encrypt(msg)
 	if err != nil {
 		return nil, err
@@ -166,15 +207,36 @@ func (c Channel) String() string {
 // by channel hash and attempt decryption of encrypted group payloads.
 type Channels []Channel
 
-// Decrypt attempts to decrypt a [GroupMessage] using all [Channel] configured
-// in [Channels] with a matching hash, returning the first successfully
-// decrypted payload and the [Channel] it came from.
+// DecryptDatagram attempts to decrypt a [GroupData] using all [Channel]
+// configured in [Channels] with a matching hash, returning the first
+// successfully decrypted payload and the [Channel] it came from.
 //
 // If decryption was unsuccessful, [ErrUnknownChannel] is returned.
-func (cs Channels) Decrypt(gm *GroupMessage) (Channel, *Message, error) {
+func (cs Channels) DecryptDatagram(gd *GroupData) (Channel, *Datagram, error) {
+	for _, c := range cs {
+		if c.hash == gd.Channel {
+			msg, err := c.DecryptDatagram(gd)
+			if err != nil {
+				// error during decryption, attempt another channel.
+				continue
+			}
+
+			return c, msg, nil
+		}
+	}
+
+	return Channel{}, nil, ErrUnknownChannel
+}
+
+// DecryptMessage attempts to decrypt a [GroupMessage] using all [Channel]
+// configured in [Channels] with a matching hash, returning the first
+// successfully decrypted payload and the [Channel] it came from.
+//
+// If decryption was unsuccessful, [ErrUnknownChannel] is returned.
+func (cs Channels) DecryptMessage(gm *GroupMessage) (Channel, *Message, error) {
 	for _, c := range cs {
 		if c.hash == gm.Channel {
-			msg, err := c.Decrypt(gm)
+			msg, err := c.DecryptMessage(gm)
 			if err != nil {
 				// error during decryption, attempt another channel.
 				continue

@@ -104,7 +104,7 @@ func TestPrivate(t *testing.T) {
 }
 
 func TestChannel(t *testing.T) {
-	t.Run("Decrypt", func(t *testing.T) {
+	t.Run("DecryptMessage", func(t *testing.T) {
 		tests := []struct {
 			desc     string
 			ch       Channel
@@ -189,7 +189,7 @@ func TestChannel(t *testing.T) {
 
 		for _, test := range tests {
 			t.Run(test.desc, func(t *testing.T) {
-				target, err := test.ch.Decrypt(test.msg)
+				target, err := test.ch.DecryptMessage(test.msg)
 				if expectError(t, test.err, err) {
 					expect(t, test.expected, target)
 				}
@@ -197,7 +197,7 @@ func TestChannel(t *testing.T) {
 		}
 	})
 
-	t.Run("Encrypt", func(t *testing.T) {
+	t.Run("EncryptMessage", func(t *testing.T) {
 		tests := []struct {
 			desc     string
 			ch       Channel
@@ -282,7 +282,7 @@ func TestChannel(t *testing.T) {
 
 		for _, test := range tests {
 			t.Run(test.desc, func(t *testing.T) {
-				target, err := test.ch.Encrypt(test.msg)
+				target, err := test.ch.EncryptMessage(test.msg)
 				if expectError(t, test.err, err) {
 					expect(t, test.expected, target)
 				}
@@ -292,7 +292,7 @@ func TestChannel(t *testing.T) {
 }
 
 func TestChannels(t *testing.T) {
-	t.Run("Decrypt", func(t *testing.T) {
+	t.Run("DecryptMessage", func(t *testing.T) {
 		tests := []struct {
 			desc     string
 			channels Channels
@@ -397,7 +397,7 @@ func TestChannels(t *testing.T) {
 
 		for _, test := range tests {
 			t.Run(test.desc, func(t *testing.T) {
-				channel, msg, err := test.channels.Decrypt(test.gm)
+				channel, msg, err := test.channels.DecryptMessage(test.gm)
 				if expectError(t, test.err, err) {
 					if test.channel != channel {
 						t.Errorf("expected channel %s got %s", test.channel, channel)
