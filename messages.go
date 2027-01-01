@@ -9,10 +9,13 @@ package meshcore
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json/v2"
 	"fmt"
 	"math"
 	"slices"
 	"time"
+
+	apiv1 "go.jamescun.com/meshcore/api/v1"
 )
 
 // Datagram contains the plaintext contents of a [GroupData] payload.
@@ -61,10 +64,25 @@ func (d *Datagram) MarshalBinary() ([]byte, error) {
 	return d.AppendBinary(make([]byte, 0, d.Length()))
 }
 
+// MarshalJSON serializes the datagram to an [apiv1.Datagram] structure for
+// storage or transmission over the network.
+func (d *Datagram) MarshalJSON() ([]byte, error) {
+	return json.Marshal(d.ToAPI())
+}
+
 // PayloadType is the [PayloadType] of the outer [Payload] that carries this
 // message.
 func (d *Datagram) PayloadType() PayloadType {
 	return PayloadGroupData
+}
+
+// ToAPI converts the datagram to an [apiv1.Datagram] for serialization to
+// storage or transmission over the network.
+func (d *Datagram) ToAPI() *apiv1.Datagram {
+	return &apiv1.Datagram{
+		Type: d.Type.String(),
+		Data: d.Data,
+	}
 }
 
 // UnmarshalBinary unmarshals the plaintext group datagram from bytes.
@@ -145,6 +163,12 @@ func (m *Message) MarshalBinary() ([]byte, error) {
 	return m.AppendBinary(make([]byte, 0, m.Length()))
 }
 
+// MarshalJSON serializes the message to an [apiv1.Message] structure for
+// storage or transmission over the network.
+func (m *Message) MarshalJSON() ([]byte, error) {
+	return json.Marshal(m.ToAPI())
+}
+
 // PayloadType is the [PayloadType] of the outer [Payload] that carries this
 // message.
 func (m *Message) PayloadType() PayloadType {
@@ -153,6 +177,18 @@ func (m *Message) PayloadType() PayloadType {
 	}
 
 	return PayloadMessage
+}
+
+// ToAPI converts the message to an [apiv1.Message] for serialization to
+// storage or transmission over the network.
+func (m *Message) ToAPI() *apiv1.Message {
+	return &apiv1.Message{
+		Group:     m.Group,
+		Timestamp: m.Timestamp,
+		Type:      m.Type.String(),
+		Attempt:   m.Attempt,
+		Content:   m.Content,
+	}
 }
 
 // UnmarshalBinary unmarshals the plaintext message from bytes.
@@ -235,10 +271,32 @@ func (p *Path) MarshalBinary() ([]byte, error) {
 	return p.AppendBinary(make([]byte, 0, p.Length()))
 }
 
+// MarshalJSON serializes the path to an [apiv1.Path] structure for storage or
+// transmission over the network.
+func (p *Path) MarshalJSON() ([]byte, error) {
+	return json.Marshal(p.ToAPI())
+}
+
 // PayloadType is the [PayloadType] of the outer [Payload] that carries this
 // message.
 func (p *Path) PayloadType() PayloadType {
 	return PayloadPath
+}
+
+// ToAPI converts the path to an [apiv1.Path] for serialization to storage or
+// transmission over the network.
+func (p *Path) ToAPI() *apiv1.Path {
+	res := &apiv1.Path{}
+
+	for _, hop := range p.Hops {
+		res.Hops = append(res.Hops, hop.String())
+	}
+
+	if p.Extra != nil {
+		res.Extra = payloadToAPI(p.Extra)
+	}
+
+	return res
 }
 
 // UnmarshalBinary unmarshals the plaintext returned path from bytes.
@@ -314,10 +372,26 @@ func (r *Request) MarshalBinary() ([]byte, error) {
 	return r.AppendBinary(make([]byte, 0, r.Length()))
 }
 
+// MarshalJSON serializes the request to an [apiv1.Request] structure for
+// storage or transmission over the network.
+func (r *Request) MarshalJSON() ([]byte, error) {
+	return json.Marshal(r.ToAPI())
+}
+
 // PayloadType is the [PayloadType] of the outer [Payload] that carries this
 // message.
 func (r *Request) PayloadType() PayloadType {
 	return PayloadRequest
+}
+
+// ToAPI converts the request to an [apiv1.Request] for serialization to
+// storage or transmission over the network.
+func (r *Request) ToAPI() *apiv1.Request {
+	return &apiv1.Request{
+		Timestamp: r.Timestamp,
+		Type:      r.Type.String(),
+		Data:      r.Data,
+	}
 }
 
 // UnmarshalBinary unmarshals the plaintext request path from bytes.
@@ -366,10 +440,24 @@ func (r *Response) MarshalBinary() ([]byte, error) {
 	return slices.Clone(r.Data), nil
 }
 
+// MarshalJSON serializes the response to an [apiv1.Response] structure for
+// storage or transmission over the network.
+func (r *Response) MarshalJSON() ([]byte, error) {
+	return json.Marshal(r.ToAPI())
+}
+
 // PayloadType is the [PayloadType] of the outer [Payload] that carries this
 // message.
 func (r *Response) PayloadType() PayloadType {
 	return PayloadResponse
+}
+
+// ToAPI converts the response to an [apiv1.Response] for serialization to
+// storage or transmission over the network.
+func (r *Response) ToAPI() *apiv1.Response {
+	return &apiv1.Response{
+		Data: r.Data,
+	}
 }
 
 // UnmarshalBinary unmarshals the plaintext response path from bytes.

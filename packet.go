@@ -1,4 +1,4 @@
-// Copyright 2026 James Cunningham
+// Copyright 2026-2027 James Cunningham
 // SPDX-License-Identifier: BSD-3-Clause
 //
 // Use of this source code is governed by a BSD-style license that can be found
@@ -7,8 +7,11 @@
 package meshcore
 
 import (
+	"encoding/json/v2"
 	"errors"
 	"fmt"
+
+	apiv1 "go.jamescun.com/meshcore/api/v1"
 )
 
 const (
@@ -49,7 +52,8 @@ var (
 // References:
 //   - https://docs.meshcore.io/packet_format/
 type Packet struct {
-	// Version is the version of MeshCore contained within the packet.
+	// Version is the version of the MeshCore protocol contained within the
+	// packet.
 	//
 	// As of writing, only version 1 is defined.
 	Version uint8
@@ -170,6 +174,81 @@ func (p *Packet) Length() int {
 //   - [ErrPayloadTooLong]: payload is larger than 184 bytes.
 func (p *Packet) MarshalBinary() ([]byte, error) {
 	return p.AppendBinary(make([]byte, 0, p.Length()))
+}
+
+// MarshalJSON serializes the packet to an [apiv1.Packet] structure for storage
+// or transmission over the network.
+func (p *Packet) MarshalJSON() ([]byte, error) {
+	return json.Marshal(p.ToAPI())
+}
+
+// ToAPI converts the packet to an [apiv1.Packet] for serialization to storage
+// or transmission over the network.
+func (p *Packet) ToAPI() *apiv1.Packet {
+	res := &apiv1.Packet{
+		Version: int(p.Version),
+		Route:   p.Route.String(),
+		Hash:    int(p.Hash),
+	}
+
+	if !p.Scope.IsZero() {
+		res.Scope = p.Scope.String()
+	}
+
+	for _, hop := range p.Hops {
+		if !hop.IsZero() {
+			res.Hops = append(res.Hops, hop.String())
+		}
+	}
+
+	if p.Payload != nil {
+		res.Type = p.Payload.PayloadType().String()
+		res.Encrypted = p.Payload.Encrypted()
+
+		res.Payload = payloadToAPI(p.Payload)
+	}
+
+	return res
+}
+
+func payloadToAPI(payload Payload) *apiv1.Payload {
+	res := &apiv1.Payload{}
+
+	switch payload := payload.(type) {
+	case *Ack:
+		res.Ack = payload.ToAPI()
+	case *Advert:
+		res.Advert = payload.ToAPI()
+	case *AnonRequest:
+		res.AnonRequest = payload.ToAPI()
+	case *Control:
+		res.Control = payload.ToAPI()
+	case *Datagram:
+		res.Datagram = payload.ToAPI()
+	case *Encrypted:
+		res.Encrypted = payload.ToAPI()
+	case *GroupData:
+		res.GroupData = payload.ToAPI()
+	case *GroupMessage:
+		res.GroupMessage = payload.ToAPI()
+	case *Message:
+		res.Message = payload.ToAPI()
+	case *Multipart:
+		res.Multipart = payload.ToAPI()
+	case *Path:
+		res.Path = payload.ToAPI()
+	case *RawPayload:
+		res.Raw = payload.Data
+	case *Request:
+		res.Request = payload.ToAPI()
+	case *Response:
+		res.Response = payload.ToAPI()
+
+	default:
+		return nil
+	}
+
+	return res
 }
 
 // UnmarshalBinary unmarshals a raw MeshCore packet from bytes.

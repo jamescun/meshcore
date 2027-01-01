@@ -9,10 +9,15 @@ package meshcore
 import (
 	"encoding"
 	"encoding/binary"
+	"encoding/hex"
+	"encoding/json/v2"
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"time"
+
+	apiv1 "go.jamescun.com/meshcore/api/v1"
 )
 
 // Payload is implemented by the known payloads contained within a [Packet].
@@ -128,9 +133,21 @@ func (a *Ack) MarshalBinary() ([]byte, error) {
 	return a.AppendBinary(make([]byte, 0, 4))
 }
 
+// MarshalJSON serializes the ack to an [apiv1.Ack] structure for storage or
+// transmission over the network.
+func (a *Ack) MarshalJSON() ([]byte, error) {
+	return json.Marshal(a.ToAPI())
+}
+
 // PayloadType returns the [PayloadType] for this payload.
 func (a *Ack) PayloadType() PayloadType {
 	return PayloadAck
+}
+
+// ToAPI converts the ack to an [apiv1.Ack] for serialization to storage or
+// transmission over the network.
+func (a *Ack) ToAPI() *apiv1.Ack {
+	return &apiv1.Ack{Checksum: int(a.Checksum)}
 }
 
 // UnmarshalBinary unmarshals the acknowledgement from bytes.
@@ -189,9 +206,26 @@ func (ar *AnonRequest) MarshalBinary() ([]byte, error) {
 	return ar.AppendBinary(make([]byte, 0, ar.Length()))
 }
 
+// MarshalJSON serializes the anon request to an [apiv1.AnonRequest] structure
+// for storage or transmission over the network.
+func (ar *AnonRequest) MarshalJSON() ([]byte, error) {
+	return json.Marshal(ar.ToAPI())
+}
+
 // PayloadType returns the [PayloadType] for this payload.
 func (ar *AnonRequest) PayloadType() PayloadType {
 	return PayloadAnonRequest
+}
+
+// ToAPI converts the anon request to an [apiv1.AnonRequest] for serialization
+// to storage or transmission over the network.
+func (ar *AnonRequest) ToAPI() *apiv1.AnonRequest {
+	return &apiv1.AnonRequest{
+		Dst:       hex.EncodeToString([]byte{ar.Dst}),
+		PublicKey: ar.PublicKey.String(),
+		MAC:       ar.MAC.String(),
+		Data:      ar.Data,
+	}
 }
 
 // UnmarshalBinary unmarshals the anonymous request from bytes.
@@ -257,9 +291,40 @@ func (c *Control) MarshalBinary() ([]byte, error) {
 	return c.AppendBinary(make([]byte, 0, c.Length()))
 }
 
+// MarshalJSON serializes the control to an [apiv1.Control] structure for
+// storage or transmission over the network.
+func (c *Control) MarshalJSON() ([]byte, error) {
+	return json.Marshal(c.ToAPI())
+}
+
 // PayloadType returns the [PayloadType] for this payload.
 func (c *Control) PayloadType() PayloadType {
 	return PayloadControl
+}
+
+// ToAPI converts the control to an [apiv1.Control] for serialization to
+// storage or transmission over the network.
+func (c *Control) ToAPI() *apiv1.Control {
+	res := &apiv1.Control{}
+
+	switch data := c.Data.(type) {
+	case *DiscoverRequest:
+		res.Type = data.ControlType().String()
+		res.DiscoverRequest = data.ToAPI()
+
+	case *DiscoverResponse:
+		res.Type = data.ControlType().String()
+		res.DiscoverResponse = data.ToAPI()
+
+	case *RawControlData:
+		res.Type = strconv.FormatUint(uint64(data.ControlType()), 10)
+		res.Data = *data
+
+	default:
+		res.Type = "unknown"
+	}
+
+	return res
 }
 
 // UnmarshalBinary unmarshals the control data from bytes.
@@ -386,6 +451,33 @@ func (dr *DiscoverResponse) MarshalBinary() ([]byte, error) {
 	return dr.AppendBinary(make([]byte, 0, dr.Length()))
 }
 
+// MarshalJSON serializes the discover response to an [apiv1.DiscoverResponse]
+// structure for storage or transmission over the network.
+func (dr *DiscoverResponse) MarshalJSON() ([]byte, error) {
+	return json.Marshal(dr.ToAPI())
+}
+
+// ToAPI converts the discover response to an [apiv1.DiscoverResponse] for
+// serialization to storage or transmission over the network.
+func (dr *DiscoverResponse) ToAPI() *apiv1.DiscoverResponse {
+	res := &apiv1.DiscoverResponse{
+		Type:   dr.Type.String(),
+		SNR:    dr.SNR,
+		Tag:    int(dr.Tag),
+		Prefix: dr.Prefix,
+	}
+
+	key := dr.PublicKey.String()
+
+	if dr.Prefix {
+		res.PublicKey = key[:16]
+	} else {
+		res.PublicKey = key
+	}
+
+	return res
+}
+
 // UnmarshalBinary unmarshals the discover response control data from bytes,
 // including the flag byte.
 //
@@ -460,6 +552,23 @@ func (dr *DiscoverRequest) Length() int {
 // the flag byte.
 func (dr *DiscoverRequest) MarshalBinary() ([]byte, error) {
 	return dr.AppendBinary(make([]byte, 0, dr.Length()))
+}
+
+// MarshalJSON serializes the discover request to an [apiv1.DiscoverRequest]
+// structure for storage or transmission over the network.
+func (dr *DiscoverRequest) MarshalJSON() ([]byte, error) {
+	return json.Marshal(dr.ToAPI())
+}
+
+// ToAPI converts the discover request to an [apiv1.DiscoverRequest] for
+// serialization to storage or transmission over the network.
+func (dr *DiscoverRequest) ToAPI() *apiv1.DiscoverRequest {
+	return &apiv1.DiscoverRequest{
+		PrefixOnly: dr.PrefixOnly,
+		TypeFilter: dr.TypeFilter.String(),
+		Tag:        int(dr.Tag),
+		Since:      dr.Since,
+	}
 }
 
 // UnmarshalBinary unmarshals the discover request control data from bytes,
@@ -591,9 +700,27 @@ func (e *Encrypted) MarshalBinary() ([]byte, error) {
 	return e.AppendBinary(make([]byte, 0, e.Length()))
 }
 
+// MarshalJSON serializes the encrypted to an [apiv1.Encrypted] structure for
+// storage or transmission over the network.
+func (e *Encrypted) MarshalJSON() ([]byte, error) {
+	return json.Marshal(e.ToAPI())
+}
+
 // PayloadType returns the [PayloadType] for this payload.
 func (e *Encrypted) PayloadType() PayloadType {
 	return e.Type
+}
+
+// ToAPI converts the encrypted to an [apiv1.Encrypted] for serialization to
+// storage or transmission over the network.
+func (e *Encrypted) ToAPI() *apiv1.Encrypted {
+	return &apiv1.Encrypted{
+		Type: e.Type.String(),
+		Dst:  hex.EncodeToString([]byte{e.Dst}),
+		Src:  hex.EncodeToString([]byte{e.Src}),
+		MAC:  e.MAC.String(),
+		Data: e.Data,
+	}
 }
 
 // UnmarshalBinary unmarshals the encrypted payload from bytes.
@@ -652,9 +779,25 @@ func (gd *GroupData) MarshalBinary() ([]byte, error) {
 	return gd.AppendBinary(make([]byte, 0, gd.Length()))
 }
 
+// MarshalJSON serializes the group data to an [apiv1.GroupData] structure for
+// storage or transmission over the network.
+func (gd *GroupData) MarshalJSON() ([]byte, error) {
+	return json.Marshal(gd.ToAPI())
+}
+
 // PayloadType returns the [PayloadType] for this payload.
 func (gd *GroupData) PayloadType() PayloadType {
 	return PayloadGroupData
+}
+
+// ToAPI converts the group data to an [apiv1.GroupData] for serialization to
+// storage or transmission over the network.
+func (gd *GroupData) ToAPI() *apiv1.GroupData {
+	return &apiv1.GroupData{
+		Channel: hex.EncodeToString([]byte{gd.Channel}),
+		MAC:     gd.MAC.String(),
+		Data:    gd.Data,
+	}
 }
 
 // UnmarshalBinary unmarshals the encrypted group datagram from bytes.
@@ -712,9 +855,25 @@ func (gm *GroupMessage) MarshalBinary() ([]byte, error) {
 	return gm.AppendBinary(make([]byte, 0, gm.Length()))
 }
 
+// MarshalJSON serializes the group message to an [apiv1.GroupMessage]
+// structure for storage or transmission over the network.
+func (gm *GroupMessage) MarshalJSON() ([]byte, error) {
+	return json.Marshal(gm.ToAPI())
+}
+
 // PayloadType returns the [PayloadType] for this payload.
 func (gm *GroupMessage) PayloadType() PayloadType {
 	return PayloadGroupMessage
+}
+
+// ToAPI converts the group message to an [apiv1.GroupMessage] for
+// serialization to storage or transmission over the network.
+func (gm *GroupMessage) ToAPI() *apiv1.GroupMessage {
+	return &apiv1.GroupMessage{
+		Channel: hex.EncodeToString([]byte{gm.Channel}),
+		MAC:     gm.MAC.String(),
+		Data:    gm.Data,
+	}
 }
 
 // UnmarshalBinary unmarshals the encrypted group message from bytes.
@@ -769,9 +928,25 @@ func (m *Multipart) MarshalBinary() ([]byte, error) {
 	return m.AppendBinary(make([]byte, 0, m.Length()))
 }
 
+// MarshalJSON serializes the multipart to an [apiv1.Multipart] structure for
+// storage or transmission over the network.
+func (m *Multipart) MarshalJSON() ([]byte, error) {
+	return json.Marshal(m.ToAPI())
+}
+
 // PayloadType returns the [PayloadType] for this payload.
 func (m *Multipart) PayloadType() PayloadType {
 	return PayloadMultipart
+}
+
+// ToAPI converts the multipart to an [apiv1.Multipart] for serialization to
+// storage or transmission over the network.
+func (m *Multipart) ToAPI() *apiv1.Multipart {
+	return &apiv1.Multipart{
+		Remaining: int(m.Remaining),
+		Type:      m.Type.String(),
+		Data:      m.Data,
+	}
 }
 
 // UnmarshalBinary unmarshals the multipart payload from bytes.

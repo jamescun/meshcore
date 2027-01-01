@@ -509,6 +509,362 @@ func TestPacket(t *testing.T) {
 		}
 	})
 
+	t.Run("MarshalJSON", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			packet   *Packet
+			expected string
+			err      error
+		}{
+			// source: https://corescope.scotmesh.net/#/packets/a1c00abb83a35cfa
+			{
+				"Ack",
+				&Packet{
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0xDB, 0xFB},
+					Hash:    3,
+					Hops: Hops{
+						MustParseHop("B39770"),
+						MustParseHop("3B3C91"),
+						MustParseHop("11603B"),
+					},
+					Payload: &Ack{Checksum: 4218003904},
+				},
+				`{"version":1,"type":"ack","route":"transport_flood","scope":"dbfb","hash":3,"hops":["b39770","3b3c91","11603b"],"encrypted":false,"payload":{"ack":{"checksum":4218003904}}}`,
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/cd7edab339ef4d60
+			{
+				"Advert",
+				&Packet{
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x53, 0xC0},
+					Hash:    3,
+					Payload: &Advert{
+						PublicKey: MustParsePublicKey("568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21"),
+						Timestamp: time.Date(2026, 12, 28, 19, 44, 4, 0, time.UTC),
+						Signature: MustParseSignature("ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09"),
+						AppData: AppData{
+							Type:      NodeChat,
+							Latitude:  58.989069,
+							Longitude: -2.939651,
+							Name:      "MM0RDD Bob",
+						},
+						Verified: true,
+					},
+				},
+				`{"version":1,"type":"advert","route":"transport_flood","scope":"53c0","hash":3,"encrypted":false,"payload":{"advert":{"public_key":"568635a0bc6bc1ed6abc7a571441474c1a41d4e6b0389ff01260caf52ee83e21","timestamp":"2026-12-28T19:44:04Z","signature":"ce050291ceabd09bbfd9c5b2c5ea8d5e7041a951c6bb655055f24e51fbdd6aba15d5512527aa5c946b806b036d1727a2b374a98974dc7699c6947fca9bc34b09","type":"chat","latitude":58.989069,"longitude":-2.939651,"name":"MM0RDD Bob","verified":true}}}`,
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/2e8423e86d9a595a
+			{
+				"AnonRequest",
+				&Packet{
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x13, 0x82},
+					Hash:    3,
+					Hops: Hops{
+						MustParseHop("AC2F0B"),
+					},
+					Payload: &AnonRequest{
+						Dst:       0x52,
+						PublicKey: MustParsePublicKey("c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b"),
+						MAC:       [2]byte{0x1B, 0x0D},
+						Data: []byte{
+							0x02, 0x20, 0xD6, 0x0F, 0xDF, 0xB4, 0x7A, 0x50,
+							0xC9, 0xA7, 0x2A, 0xF5, 0xE1, 0x1E, 0x74, 0x33,
+						},
+					},
+				},
+				`{"version":1,"type":"anon_request","route":"transport_flood","scope":"1382","hash":3,"hops":["ac2f0b"],"encrypted":true,"payload":{"anon_request":{"dst":"52","public_key":"c76b690d16d9a8a0ca4b75953065a7fb8d8e4890fb4cb93be81120dbc467b51b","mac":"1b0d","data":"AiDWD9+0elDJpyr14R50Mw=="}}}`,
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/33f510473fe677a2
+			{
+				"Control",
+				&Packet{
+					Version: 1,
+					Route:   RouteDirect,
+					Hash:    1,
+					Payload: &Control{
+						Data: &DiscoverResponse{
+							Type:      NodeRepeater,
+							SNR:       -8.5,
+							Tag:       1052472260,
+							PublicKey: MustParsePublicKey("ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"),
+						},
+					},
+				},
+				`{"version":1,"type":"control","route":"direct","hash":1,"encrypted":false,"payload":{"control":{"type":"discover_response","discover_response":{"type":"repeater","snr":-8.5,"tag":1052472260,"prefix":false,"public_key":"ce2ddec0963aeed33dbfcfbffba6202edcac790739de68ef37edc058dc037896"}}}}`,
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/bed4507d1be0382c
+			{
+				"GroupData",
+				&Packet{
+					Version: 1,
+					Route:   RouteFlood,
+					Hash:    1,
+					Hops: Hops{
+						MustParseHop("64"),
+						MustParseHop("0C"),
+						MustParseHop("D2"),
+						MustParseHop("F2"),
+						MustParseHop("3C"),
+						MustParseHop("57"),
+						MustParseHop("5F"),
+						MustParseHop("6F"),
+						MustParseHop("EE"),
+						MustParseHop("3C"),
+						MustParseHop("49"),
+						MustParseHop("9F"),
+						MustParseHop("85"),
+						MustParseHop("7F"),
+						MustParseHop("6B"),
+						MustParseHop("F0"),
+						MustParseHop("91"),
+						MustParseHop("BC"),
+						MustParseHop("6E"),
+						MustParseHop("54"),
+						MustParseHop("CF"),
+						MustParseHop("82"),
+						MustParseHop("97"),
+						MustParseHop("59"),
+						MustParseHop("73"),
+						MustParseHop("6B"),
+						MustParseHop("9D"),
+						MustParseHop("7B"),
+						MustParseHop("B1"),
+						MustParseHop("E7"),
+						MustParseHop("0B"),
+						MustParseHop("6B"),
+					},
+					Payload: &GroupData{
+						Channel: 0xB7,
+						MAC:     [2]byte{0x28, 0xCE},
+						Data: []byte{
+							0x77, 0xB2, 0xFB, 0xE7, 0x5A, 0x70, 0xCC, 0xDE,
+							0xE0, 0xD7, 0x43, 0xC9, 0x38, 0x46, 0x2C, 0xFF,
+						},
+					},
+				},
+				`{"version":1,"type":"group_data","route":"flood","hash":1,"hops":["64","0c","d2","f2","3c","57","5f","6f","ee","3c","49","9f","85","7f","6b","f0","91","bc","6e","54","cf","82","97","59","73","6b","9d","7b","b1","e7","0b","6b"],"encrypted":true,"payload":{"group_data":{"channel":"b7","mac":"28ce","data":"d7L751pwzN7g10PJOEYs/w=="}}}`,
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/1d0e799076ebc48d
+			{
+				"GroupMessage",
+				&Packet{
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x79, 0x4C},
+					Hash:    3,
+					Hops: Hops{
+						MustParseHop("E426C0"),
+					},
+					Payload: &GroupMessage{
+						Channel: 0xA2,
+						MAC:     [2]byte{0xC9, 0x3A},
+						Data: []byte{
+							0xC7, 0xAF, 0x0B, 0xA3, 0x6A, 0x5A, 0x46, 0x25,
+							0xB7, 0xF9, 0x3B, 0x8A, 0xC1, 0xFD, 0x56, 0xAF,
+							0xAC, 0xFC, 0xC7, 0x84, 0xA8, 0xDC, 0xB0, 0xF8,
+							0xD2, 0x65, 0xB0, 0xF5, 0x63, 0x36, 0xAB, 0xB6,
+							0xEF, 0x95, 0xBE, 0x23, 0x58, 0x73, 0x59, 0x6D,
+							0x58, 0x37, 0x0F, 0xB6, 0x94, 0x41, 0xEC, 0x86,
+							0x81, 0xBC, 0xD8, 0x8A, 0x8C, 0xBC, 0x08, 0xEA,
+							0xC2, 0xA7, 0xA3, 0x20, 0xE0, 0x2E, 0xB9, 0x1A,
+							0x78, 0xF7, 0x0D, 0xB8, 0x97, 0x24, 0x92, 0x83,
+							0x84, 0xE0, 0x58, 0x77, 0x5B, 0x7B, 0x7F, 0x81,
+							0xD5, 0x96, 0x93, 0xF6, 0x67, 0x19, 0x2C, 0xBC,
+							0x7B, 0x10, 0x74, 0x43, 0x71, 0x28, 0xBC, 0x0E,
+						},
+					},
+				},
+				`{"version":1,"type":"group_message","route":"transport_flood","scope":"794c","hash":3,"hops":["e426c0"],"encrypted":true,"payload":{"group_message":{"channel":"a2","mac":"c93a","data":"x68Lo2paRiW3+TuKwf1Wr6z8x4So3LD40mWw9WM2q7bvlb4jWHNZbVg3D7aUQeyGgbzYioy8COrCp6Mg4C65Gnj3DbiXJJKDhOBYd1t7f4HVlpP2ZxksvHsQdENxKLwO"}}}`,
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/8aa0f63b92c01c15
+			{
+				"Message",
+				&Packet{
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0x0D, 0xB4},
+					Hash:    2,
+					Hops: Hops{
+						MustParseHop("DC43"),
+						MustParseHop("1C5F"),
+						MustParseHop("77A6"),
+						MustParseHop("9E9C"),
+						MustParseHop("AC2F"),
+					},
+					Payload: &Encrypted{
+						Type: PayloadMessage,
+						Dst:  0x1E,
+						Src:  0x9A,
+						MAC:  [2]byte{0xA5, 0xCB},
+						Data: []byte{
+							0xBD, 0x53, 0xCB, 0xAC, 0xDA, 0x66, 0xF1, 0xAA,
+							0x55, 0xD7, 0x50, 0x0B, 0x91, 0xA4, 0x91, 0x66,
+							0xDA, 0xFE, 0x75, 0x58, 0x0F, 0xCD, 0xB2, 0x44,
+							0x64, 0x67, 0xCD, 0x3E, 0x9A, 0x9C, 0x7F, 0x4E,
+						},
+					},
+				},
+				`{"version":1,"type":"message","route":"transport_flood","scope":"0db4","hash":2,"hops":["dc43","1c5f","77a6","9e9c","ac2f"],"encrypted":true,"payload":{"encrypted":{"type":"message","dst":"1e","src":"9a","mac":"a5cb","data":"vVPLrNpm8apV11ALkaSRZtr+dVgPzbJEZGfNPpqcf04="}}}`,
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/ccc88f01419595d9
+			{
+				"Multipart",
+				&Packet{
+					Version: 1,
+					Route:   RouteDirect,
+					Hash:    3,
+					Payload: &Multipart{
+						Remaining: 1,
+						Type:      PayloadAck,
+						Data: []byte{
+							0xaf, 0x9f, 0x55, 0x23, 0x00, 0x60,
+						},
+					},
+				},
+				`{"version":1,"type":"multipart","route":"direct","hash":3,"encrypted":false,"payload":{"multipart":{"remaining":1,"type":"ack","data":"r59VIwBg"}}}`,
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/3ef415688b2ba234
+			{
+				"Path",
+				&Packet{
+					Version: 1,
+					Route:   RouteFlood,
+					Hash:    1,
+					Hops: Hops{
+						MustParseHop("c5"),
+						MustParseHop("d5"),
+						MustParseHop("e3"),
+						MustParseHop("48"),
+						MustParseHop("c2"),
+						MustParseHop("5a"),
+						MustParseHop("83"),
+						MustParseHop("d4"),
+						MustParseHop("ac"),
+						MustParseHop("ec"),
+						MustParseHop("6e"),
+						MustParseHop("03"),
+						MustParseHop("01"),
+						MustParseHop("98"),
+						MustParseHop("a9"),
+						MustParseHop("19"),
+						MustParseHop("a2"),
+						MustParseHop("ca"),
+					},
+					Payload: &Encrypted{
+						Type: PayloadPath,
+						Dst:  0xD9,
+						Src:  0x8B,
+						MAC:  [2]byte{0xF7, 0x63},
+						Data: []byte{
+							0x05, 0x1c, 0xf5, 0x89, 0x25, 0xcc, 0x15, 0x77,
+							0xfd, 0xcf, 0xe7, 0x44, 0x68, 0x94, 0x6e, 0x75,
+						},
+					},
+				},
+				`{"version":1,"type":"path","route":"flood","hash":1,"hops":["c5","d5","e3","48","c2","5a","83","d4","ac","ec","6e","03","01","98","a9","19","a2","ca"],"encrypted":true,"payload":{"encrypted":{"type":"path","dst":"d9","src":"8b","mac":"f763","data":"BRz1iSXMFXf9z+dEaJRudQ=="}}}`,
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/8f4915e934427d4d
+			{
+				"Response",
+				&Packet{
+					Version: 1,
+					Route:   RouteTransportFlood,
+					Scope:   Scope{0xBB, 0x45},
+					Hash:    3,
+					Payload: &Encrypted{
+						Type: PayloadResponse,
+						Dst:  0x5F,
+						Src:  0xCE,
+						MAC:  [2]byte{0xFF, 0xD4},
+						Data: []byte{
+							0xCB, 0x6C, 0xE3, 0x30, 0x94, 0xD4, 0xE9, 0x72,
+							0xAE, 0xDA, 0x52, 0x69, 0xC4, 0x67, 0x07, 0xB1,
+							0xF0, 0x17, 0x5C, 0x14, 0xFD, 0xE3, 0x58, 0x05,
+							0x1C, 0xEA, 0x5B, 0x36, 0xCB, 0x19, 0x33, 0x23,
+							0xAE, 0xF5, 0x18, 0x0C, 0x5B, 0xD1, 0x96, 0x20,
+							0xC4, 0x94, 0x65, 0xE6, 0xCB, 0x2C, 0x5E, 0xDE,
+							0xBB, 0xC7, 0xF4, 0xC8, 0x4E, 0x4B, 0x47, 0x51,
+							0x18, 0x68, 0x9A, 0xDF, 0x6F, 0xAB, 0xBD, 0xD9,
+						},
+					},
+				},
+				`{"version":1,"type":"response","route":"transport_flood","scope":"bb45","hash":3,"encrypted":true,"payload":{"encrypted":{"type":"response","dst":"5f","src":"ce","mac":"ffd4","data":"y2zjMJTU6XKu2lJpxGcHsfAXXBT941gFHOpbNssZMyOu9RgMW9GWIMSUZebLLF7eu8f0yE5LR1EYaJrfb6u92Q=="}}}`,
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/62818dac1ca3229e
+			{
+				"Request",
+				&Packet{
+					Version: 1,
+					Route:   RouteDirect,
+					Hash:    1,
+					Payload: &Encrypted{
+						Type: PayloadRequest,
+						Dst:  0x3E,
+						Src:  0x96,
+						MAC:  [2]byte{0xE8, 0x28},
+						Data: []byte{
+							0x48, 0x55, 0x03, 0xd1, 0xe9, 0x41, 0x47, 0x89,
+							0xe1, 0x5f, 0x3e, 0x6f, 0x32, 0x16, 0xc5, 0x49,
+						},
+					},
+				},
+				`{"version":1,"type":"request","route":"direct","hash":1,"encrypted":true,"payload":{"encrypted":{"type":"request","dst":"3e","src":"96","mac":"e828","data":"SFUD0elBR4nhXz5vMhbFSQ=="}}}`,
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/7ce9f2bd1cb7f62b
+			{
+				"Trace",
+				&Packet{
+					Version: 1,
+					Route:   RouteDirect,
+					Hash:    1,
+					Hops:    Hops{MustParseHop("30")},
+					Payload: &RawPayload{Type: PayloadTrace, Data: []byte{
+						0x42, 0x80, 0xFE, 0x21, 0x00, 0x00, 0x00, 0x00, 0x00,
+						0xF1,
+					}},
+				},
+				`{"version":1,"type":"trace","route":"direct","hash":1,"hops":["30"],"encrypted":false,"payload":{"raw":"QoD+IQAAAAAA8Q=="}}`,
+				nil,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.packet.MarshalJSON()
+				if expectError(t, test.err, err) {
+					expect(t, test.expected, string(target))
+				}
+			})
+		}
+	})
+
 	t.Run("UnmarshalBinary", func(t *testing.T) {
 		tests := []struct {
 			desc     string

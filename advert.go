@@ -9,9 +9,12 @@ package meshcore
 import (
 	"bytes"
 	"encoding/binary"
+	"encoding/json/v2"
 	"fmt"
 	"slices"
 	"time"
+
+	apiv1 "go.jamescun.com/meshcore/api/v1"
 )
 
 // Advert is a [Payload] containing an advertisement for a node.
@@ -80,9 +83,35 @@ func (a *Advert) MarshalBinary() ([]byte, error) {
 	return a.AppendBinary(make([]byte, 0, a.Length()))
 }
 
+// MarshalJSON serializes the advert to an [apiv1.Advert] structure for storage
+// or transmission over the network.
+func (a *Advert) MarshalJSON() ([]byte, error) {
+	return json.Marshal(a.ToAPI())
+}
+
 // PayloadType returns the [PayloadType] for this payload.
 func (a *Advert) PayloadType() PayloadType {
 	return PayloadAdvert
+}
+
+// ToAPI converts the advert to an [apiv1.Advert] for serialization to storage
+// or transmission over the network.
+func (a *Advert) ToAPI() *apiv1.Advert {
+	res := &apiv1.Advert{
+		PublicKey: a.PublicKey.String(),
+		Timestamp: a.Timestamp,
+		Signature: a.Signature.String(),
+		Verified:  a.Verified,
+	}
+
+	if a.AppData.Type != 0 {
+		res.Type = a.AppData.Type.String()
+		res.Latitude = a.AppData.Latitude
+		res.Longitude = a.AppData.Longitude
+		res.Name = a.AppData.Name
+	}
+
+	return res
 }
 
 // UnmarshalBinary unmarshals the advertisement from a node.
