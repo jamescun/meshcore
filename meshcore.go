@@ -245,6 +245,66 @@ func (h *Hop) UnmarshalBinary(b []byte) error {
 // describe the path a [Packet] took for tracing and loop detection.
 type Hops []Hop
 
+// appendHops appends the raw path byte followed by the given hops to bytes.
+func appendHops(b []byte, hash uint8, hops Hops) ([]byte, error) {
+	count := len(hops)
+	if hash == 0 || hash > 3 {
+		return nil, fmt.Errorf("%w, expected 1, 2 or 3, got %d", ErrInvalidHash, hash)
+	} else if count > MaxHops {
+		return nil, fmt.Errorf("%w, maximum %d, got %d", ErrTooManyHops, MaxHops, count)
+	}
+
+	if hash != 0 {
+		hash--
+	}
+
+	b = append(b, (hash<<6)|(uint8(count)&0x3F))
+
+	for i, hop := range hops {
+		if hop.len == 0 {
+			return nil, fmt.Errorf("%w %d: zero hop", ErrInvalidHop, i)
+		} else if hop.len < hash+1 {
+			return nil, fmt.Errorf("%w %d: needed %d byte hash, got %d", ErrInvalidHop, i, hash+1, hop.len)
+		}
+
+		b = append(b, hop.hash[:hash+1]...)
+	}
+
+	return b, nil
+}
+
+// parseHops unmarshals the raw path byte and following hops, returning the
+// hash size, the hops and the rest of the packet/payload.
+func parseHops(raw []byte) (hash uint8, hops Hops, rest []byte, err error) {
+	if len(raw) == 0 {
+		err = fmt.Errorf("hops needed at least 1 byte, got 0")
+		return
+	}
+
+	count := raw[0] & 0x3F
+	hash = (raw[0] >> 6) + 1
+	raw = raw[1:]
+
+	length := hash * count
+	if len(raw) < int(length) {
+		err = fmt.Errorf("%w: needed %d bytes, got %d", ErrInvalidHop, length, len(raw))
+		return
+	}
+
+	for range count {
+		hop := Hop{len: hash}
+		copy(hop.hash[:], raw[:hash])
+
+		hops = append(hops, hop)
+
+		// trim hop from raw for further unmarshaling.
+		raw = raw[hash:]
+	}
+
+	rest = raw
+	return
+}
+
 // Contains returns true if [Hops] contains the given [Hop], comparing the
 // minimal equivalent hash length.
 func (hs Hops) Contains(hop Hop) bool {

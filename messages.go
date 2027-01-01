@@ -259,7 +259,10 @@ func (m *Message) UnmarshalBinary(raw []byte) error {
 // References:
 //   - https://docs.meshcore.io/payloads/#returned-path
 type Path struct {
-	// Hops are the 1-byte hashes of each hop the original path request took.
+	// Hash is the size of the path hash, either 1, 2 or 3, in bytes.
+	Hash uint8
+
+	// Hops are the nodes the original packet has traversed, up to 64.
 	Hops Hops
 
 	// Extra optionally contains a bundled payload included with the returned
@@ -269,19 +272,9 @@ type Path struct {
 
 // AppendBinary appends the plaintext path to bytes.
 func (p *Path) AppendBinary(b []byte) ([]byte, error) {
-	hops := len(p.Hops)
-	if hops > MaxHops {
-		return nil, fmt.Errorf("%w, maximum %d, got %d", ErrTooManyHops, MaxHops, len(p.Hops))
-	}
-
-	b = append(b, uint8(hops))
-
-	for i, hop := range p.Hops {
-		if hop.len == 0 {
-			return nil, fmt.Errorf("%w %d: zero hop", ErrInvalidHop, i)
-		}
-
-		b = append(b, hop.hash[0])
+	b, err := appendHops(b, p.Hash, p.Hops)
+	if err != nil {
+		return nil, err
 	}
 
 	if p.Extra != nil {
@@ -353,17 +346,10 @@ func (p *Path) UnmarshalBinary(raw []byte) error {
 		return fmt.Errorf("needed at least 1 byte, got 0")
 	}
 
-	hops := raw[0]
-	raw = raw[1:]
-
-	if len(raw) < int(hops) {
-		return fmt.Errorf("hops needed %d bytes, got %d", hops, len(raw))
-	}
-
-	p.Hops = make([]Hop, 0, hops)
-	for range hops {
-		p.Hops = append(p.Hops, Hop{len: 1, hash: [3]byte{raw[0]}})
-		raw = raw[1:]
+	var err error
+	p.Hash, p.Hops, raw, err = parseHops(raw)
+	if err != nil {
+		return err
 	}
 
 	if len(raw) != 0 {

@@ -103,13 +103,6 @@ type Packet struct {
 //   - [ErrNoPayload]: no payload was configured.
 //   - [ErrPayloadTooLong]: payload is larger than 184 bytes.
 func (p *Packet) AppendBinary(b []byte) ([]byte, error) {
-	hops := len(p.Hops)
-	if p.Hash == 0 || p.Hash > 3 {
-		return nil, fmt.Errorf("%w, expected 1, 2 or 3, got %d", ErrInvalidHash, p.Hash)
-	} else if hops > MaxHops {
-		return nil, fmt.Errorf("%w, maximum %d, got %d", ErrTooManyHops, MaxHops, len(p.Hops))
-	}
-
 	if p.Payload == nil {
 		return nil, ErrNoPayload
 	} else if p.Payload.Length() > MaxPayload {
@@ -129,24 +122,11 @@ func (p *Packet) AppendBinary(b []byte) ([]byte, error) {
 		b = append(b, 0x00, 0x00)
 	}
 
-	hash := p.Hash
-	if hash != 0 {
-		hash--
+	b, err := appendHops(b, p.Hash, p.Hops)
+	if err != nil {
+		return nil, err
 	}
 
-	b = append(b, (hash<<6)|(uint8(hops)&0x3F))
-
-	for i, hop := range p.Hops {
-		if hop.len == 0 {
-			return nil, fmt.Errorf("%w %d: zero hop", ErrInvalidHop, i)
-		} else if hop.len < p.Hash {
-			return nil, fmt.Errorf("%w %d: needed %d byte hash, got %d", ErrInvalidHop, i, p.Hash, hop.len)
-		}
-
-		b = append(b, hop.hash[:p.Hash]...)
-	}
-
-	var err error
 	b, err = p.Payload.AppendBinary(b)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", pt, err)
@@ -288,30 +268,11 @@ func (p *Packet) UnmarshalBinary(raw []byte) error {
 		raw = raw[1:]
 	}
 
-	hops := raw[0] & 0x3F
-	p.Hash = ((raw[0] & 0xC0) >> 6) + 1
-	raw = raw[1:]
-
-	hopLength := p.Hash * hops
-	if len(raw) < int(hopLength) {
-		return fmt.Errorf("%w: needed %d bytes, got %d", ErrInvalidHop, hopLength, len(raw))
-	}
-
-	if hops != 0 {
-		p.Hops = make(Hops, 0, hops)
-
-		for range hops {
-			hop := Hop{len: p.Hash}
-			copy(hop.hash[:], raw[:p.Hash])
-
-			p.Hops = append(p.Hops, hop)
-
-			// trim hop for further unmarshaling.
-			raw = raw[p.Hash:]
-		}
-	}
-
 	var err error
+	p.Hash, p.Hops, raw, err = parseHops(raw)
+	if err != nil {
+		return err
+	}
 
 	if rp, ok := p.Payload.(*RawPayload); ok {
 		rp.Type = pt
@@ -325,4 +286,11 @@ func (p *Packet) UnmarshalBinary(raw []byte) error {
 	}
 
 	return nil
+}
+
+// pathLen returns the number of hops and the hop hash size from the path byte.
+func pathLen(b byte) (hops, hash uint8) {
+	hops = b & 0x3F
+	hash = ((b & 0xC0) >> 6) + 1
+	return
 }
