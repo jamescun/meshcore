@@ -195,6 +195,10 @@ func (p *Packet) ToAPI() *apiv1.Packet {
 		res.Payload = payloadToAPI(p.Payload)
 	}
 
+	if p.Decrypted != nil {
+		res.Decrypted = payloadToAPI(p.Decrypted)
+	}
+
 	return res
 }
 

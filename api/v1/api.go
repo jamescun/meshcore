@@ -43,6 +43,9 @@ type Packet struct {
 	// packet was empty or invalid.
 	Payload *Payload `json:"payload,omitempty"`
 
+	// Decrypted is the contents of the packet if it was able to be decrypted.
+	Decrypted *Payload `json:"decrypted,omitempty"`
+
 	// SNR is the Signal to Noise Ratio observed while receiving the packet,
 	// where available.
 	SNR float64 `json:"snr,omitzero"`
