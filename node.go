@@ -115,6 +115,57 @@ func (n *Node) Advert() (*Advert, error) {
 	return advert, nil
 }
 
+// Decrypt a [Request], [Response], [Message] or [Path] for the configured
+// [Node] from the given [PublicKey], returning the decrypted [Payload].
+//
+// Note: this method will generate the derived [SharedSecret] each invocation,
+// consider generating this separately and caching it.
+func (n *Node) Decrypt(pub PublicKey, enc *Encrypted) (Payload, error) {
+	secret, err := DeriveSharedSecret(n.privateKey, pub)
+	if err != nil {
+		return nil, fmt.Errorf("could not derive secret between 0x%02X and 0x%02X: %w", n.publicKey[0], pub[0], err)
+	}
+
+	return secret.Decrypt(enc.Type, enc.MAC, enc.Data)
+}
+
+// Encrypt a [Request], [Response], [Message] or [Path] for the configured
+// [Node] to the given [PublicKey], returning an [Encrypted] payload.
+//
+// An error is returned if the payload is not one of the above types.
+func (n *Node) Encrypt(pub PublicKey, payload Payload) (*Encrypted, error) {
+	enc := &Encrypted{
+		Dst: pub[0],
+		Src: n.publicKey[0],
+	}
+
+	switch payload := payload.(type) {
+	case *Message:
+		enc.Type = PayloadMessage
+	case *Path:
+		enc.Type = PayloadPath
+	case *Request:
+		enc.Type = PayloadRequest
+	case *Response:
+		enc.Type = PayloadResponse
+
+	default:
+		return nil, fmt.Errorf("cannot encrypt %T for node", payload)
+	}
+
+	secret, err := DeriveSharedSecret(n.privateKey, pub)
+	if err != nil {
+		return nil, err
+	}
+
+	enc.MAC, enc.Data, err = secret.Encrypt(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	return enc, nil
+}
+
 // Hash returns the 1-byte hash used to identify this node in messages.
 func (n *Node) Hash() byte {
 	return n.publicKey[0]
@@ -272,21 +323,11 @@ func (ns Nodes) Decrypt(encrypted *Encrypted) (dst, src *Node, payload Payload, 
 		return
 	}
 
-	// TODO(jc): cache derived shared secrets between known nodes.
 	for _, dst = range dstList {
 		for _, src = range srcList {
-			var secret SharedSecret
-			secret, err = dst.SharedSecret(src.publicKey)
+			payload, err = dst.Decrypt(src.publicKey, encrypted)
 			if err != nil {
-				err = fmt.Errorf(
-					"could not derive secret between local 0x%02X and remote 0x%02X: %w",
-					dst.publicKey[0], src.publicKey[0], err,
-				)
-				return
-			}
-
-			payload, err = secret.Decrypt(encrypted.Type, encrypted.MAC, encrypted.Data)
-			if err != nil {
+				fmt.Println(err)
 				// payload was not encrypted between these peers, ignore
 				continue
 			}
