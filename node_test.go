@@ -1,0 +1,253 @@
+// Copyright 2026 James Cunningham
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Use of this source code is governed by a BSD-style license that can be found
+// in the LICENSE file or at https://opensource.org/license/BSD-3-clause
+
+package meshcore
+
+import (
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/google/go-cmp/cmp/cmpopts"
+)
+
+func TestNode(t *testing.T) {
+	t.Run("Advert", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			node     Node
+			expected *Advert
+			err      error
+		}{
+			{
+				"Local",
+				LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				&Advert{
+					PublicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					Timestamp: timeNow(),
+					Signature: MustParseSignature("d98740a1f7c47c01cbb608b7adcd263af0d6bfa407e8c1ee2fd3fa254197c979d022a35e9124cc63e7ca78115599535c08443a6484d4dc2e1e059df12c25240f"),
+					AppData: AppData{
+						Type: NodeChat,
+						Name: "Test",
+					},
+					Verified: true,
+				},
+				nil,
+			},
+			{
+				"Remote",
+				RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				nil,
+				errors.New("no private key"),
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.node.Advert()
+				if expectError(t, test.err, err) {
+					expect(t, test.expected, target)
+				}
+			})
+		}
+	})
+
+	t.Run("Hash", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			node     Node
+			expected byte
+		}{
+			{
+				"Local",
+				LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				0xAB,
+			},
+			{
+				"Remote",
+				RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				0xAB,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := test.node.Hash()
+
+				expect(t, test.expected, target)
+			})
+		}
+	})
+
+	t.Run("Hop", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			node     Node
+			expected Hop
+		}{
+			{
+				"Local",
+				LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				MustParseHop("ab90e6"),
+			},
+			{
+				"Remote",
+				RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				MustParseHop("ab90e6"),
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := test.node.Hop()
+
+				expect(t, test.expected, target, cmpopts.EquateComparable(Hop{}))
+			})
+		}
+	})
+
+	t.Run("SharedSecret", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			node     Node
+			pub      PublicKey
+			expected SharedSecret
+			err      error
+		}{
+			{
+				"Local/Self",
+				LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+				MustParseSharedSecret("2bfc79da3afb33bb08641a1364b9f4ed78afdc3d4c2a721090a80265b52ea84c"),
+				nil,
+			},
+			{
+				"Local/Jamie",
+				LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				MustParsePublicKey("6561e47063b44e94231c2bdd9edd99f98343cc0865bac51d51c64cab8087893f"),
+				MustParseSharedSecret("b197538a4273ba2559f3bdc1a24b15e023eb395f3a035309f093be1cd783450e"),
+				nil,
+			},
+			{
+				"Remote",
+				RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+				SharedSecret{},
+				errors.New("no private key"),
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target, err := test.node.SharedSecret(test.pub)
+				if expectError(t, test.err, err) {
+					expect(t, test.expected, target)
+				}
+			})
+		}
+	})
+
+	t.Run("Update", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			node     Node
+			advert   *Advert
+			expected Node
+			updated  bool
+		}{
+			{
+				"Nil",
+				RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				nil,
+				RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				false,
+			},
+			{
+				"Unverified",
+				RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				&Advert{},
+				RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				false,
+			},
+			{
+				"PublicKey/Mismatch",
+				RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				&Advert{
+					PublicKey: MustParsePublicKey("6561e47063b44e94231c2bdd9edd99f98343cc0865bac51d51c64cab8087893f"),
+					Verified:  true,
+				},
+				RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				false,
+			},
+			{
+				"Older",
+				Node{
+					node:      NodeChat,
+					name:      "Test",
+					publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					updated:   timeNow(),
+				},
+				&Advert{
+					PublicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					Timestamp: timeNow().Add(-1 * time.Hour),
+					Verified:  true,
+				},
+				Node{
+					node:      NodeChat,
+					name:      "Test",
+					publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					updated:   timeNow(),
+				},
+				false,
+			},
+			{
+				"Newer",
+				Node{
+					node:      NodeChat,
+					name:      "Test",
+					publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					updated:   timeNow().Add(-1 * time.Hour),
+				},
+				&Advert{
+					PublicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					Timestamp: timeNow(),
+					AppData: AppData{
+						Type:      NodeChat,
+						Latitude:  55.87194,
+						Longitude: -4.43306,
+						Name:      "Glasgow Airport",
+					},
+					Verified: true,
+				},
+				Node{
+					node:      NodeChat,
+					name:      "Glasgow Airport",
+					latitude:  55.87194,
+					longitude: -4.43306,
+					publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					updated:   timeNow(),
+				},
+				false,
+			},
+			{
+				"Local",
+				LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				nil,
+				LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				false,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				updated := test.node.Update(test.advert)
+				if expect(t, test.updated, updated) {
+					expect(t, test.expected, test.node, cmpopts.EquateComparable(Node{}))
+				}
+			})
+		}
+	})
+}

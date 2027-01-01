@@ -19,7 +19,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"strings"
+	"time"
 )
+
+// timeNow returns the current timestamp, pluggable for testing.
+var timeNow = time.Now
 
 // AdvertType is the type of advert filtered by a Discover [Control] payload.
 //

@@ -1,0 +1,229 @@
+// Copyright 2026 James Cunningham
+// SPDX-License-Identifier: BSD-3-Clause
+//
+// Use of this source code is governed by a BSD-style license that can be found
+// in the LICENSE file or at https://opensource.org/license/BSD-3-clause
+
+package meshcore
+
+import (
+	"errors"
+	"strings"
+	"time"
+)
+
+// ErrNoPrivateKey is returned when attempting a signing or encryption method
+// on a [Node] which has no [PrivateKey] configured.
+var ErrNoPrivateKey = errors.New("no private key")
+
+// Node contains the configuration for a node on the MeshCore network, either a
+// local node containing a private key for signing and decryption, or only a
+// public key for verification and encryption.
+//
+// A node is directly comparable with another using the == operator.
+type Node struct {
+	node       NodeType
+	name       string
+	latitude   float64
+	longitude  float64
+	publicKey  PublicKey
+	privateKey PrivateKey
+	updated    time.Time
+}
+
+// LocalNode initializes a new local [Node] containing it's [NodeType], name,
+// optional latitude and longitude, and [PrivateKey].
+//
+// This will panic if given a zero value private key.
+func LocalNode(nt NodeType, name string, lat, lon float64, key PrivateKey) Node {
+	if key.IsZero() {
+		panic("local node private key cannot be zero")
+	}
+
+	return Node{
+		node:       nt,
+		name:       name,
+		latitude:   lat,
+		longitude:  lon,
+		privateKey: key,
+		publicKey:  key.PublicKey(),
+	}
+}
+
+// RemoteNode initializes a new remote [Node] containing it's [NodeType], name
+// and [PublicKey]. The name, latitude and longitude may be updated laster
+// after an [Advert] for it is received.
+//
+// This will panic if given a zero value public key.
+func RemoteNode(nt NodeType, name string, key PublicKey) Node {
+	if key.IsZero() {
+		panic("remote node public key cannot be zero")
+	}
+
+	return Node{
+		node:      nt,
+		name:      name,
+		publicKey: key,
+	}
+}
+
+// Advert is used to generate a signed [Advert] to be broadcast to the MeshCore
+// network to advertise the nodes existence.
+//
+// [ErrNoPrivateKey] is returned if this is not a local node.
+func (n Node) Advert() (*Advert, error) {
+	if n.privateKey.IsZero() {
+		return nil, ErrNoPrivateKey
+	}
+
+	advert := &Advert{
+		PublicKey: n.publicKey,
+		Timestamp: timeNow(),
+		AppData: AppData{
+			Type:      n.node,
+			Latitude:  n.latitude,
+			Longitude: n.longitude,
+			Name:      n.name,
+		},
+		Verified: true,
+	}
+
+	var err error
+	advert.Signature, err = n.privateKey.Sign(advert)
+	if err != nil {
+		return nil, err
+	}
+
+	return advert, nil
+}
+
+// Hash returns the 1-byte hash used to identify this node in messages.
+func (n Node) Hash() byte {
+	return n.publicKey[0]
+}
+
+// Hop returns the 3-byte [Hop] associated with the node.
+func (n Node) Hop() Hop {
+	hop := Hop{len: 3}
+	copy(hop.hash[:], n.publicKey[:])
+
+	return hop
+}
+
+// Local returns true if this is a locally operated node containing a private
+// key for signing and decryption.
+func (n Node) Local() bool {
+	return !n.privateKey.IsZero()
+}
+
+// Location returns the latitude and longitude of the node, or false if not
+// configured.
+func (n Node) Location() (lat, lon float64, ok bool) {
+	if n.latitude != 0 && n.longitude != 0 {
+		return n.latitude, n.longitude, true
+	}
+
+	return
+}
+
+// Name returns the name configured for this node.
+func (n Node) Name() string {
+	return n.name
+}
+
+// PublicKey returns the [PublicKey] associated with the node.
+func (n Node) PublicKey() PublicKey {
+	return n.publicKey
+}
+
+// Type returns the [NodeType] configured for the node.
+func (n Node) Type() NodeType {
+	return n.node
+}
+
+// SharedSecret is used to derive a [SharedSecret] from the nodes private key
+// and a recipients [PublicKey].
+//
+// [ErrNoPrivateKey] is returned if this is not a local node.
+func (n Node) SharedSecret(pub PublicKey) (SharedSecret, error) {
+	if n.privateKey.IsZero() {
+		return SharedSecret{}, ErrNoPrivateKey
+	}
+
+	return DeriveSharedSecret(n.privateKey, pub)
+}
+
+// Sign cryptographically signs the given [Signable] [Payload] with the nodes
+// private key, returning the resulting [Signature].
+//
+// [ErrNoPrivateKey] is returned if this is not a local node.
+func (n Node) Sign(payload Signable) (Signature, error) {
+	if n.privateKey.IsZero() {
+		return Signature{}, ErrNoPrivateKey
+	}
+
+	return n.privateKey.Sign(payload)
+}
+
+func (n Node) String() string {
+	var s strings.Builder
+
+	s.WriteString("Node(")
+
+	if n.privateKey.IsZero() {
+		s.WriteString("remote ")
+	} else {
+		s.WriteString("local ")
+	}
+
+	s.WriteString(n.Type().String())
+	s.WriteString(": ")
+	s.WriteString(n.name)
+	s.WriteString(", 0x")
+	s.WriteString(n.PublicKey().String())
+	s.WriteString(")")
+
+	return s.String()
+}
+
+// Update updates the node based on a received advertisement, returning if the
+// update was applied.
+//
+// This method may only be used to update remote nodes, and will disregard
+// adverts whose signature could not be verified, and adverts whose timestamp
+// is after the existing value.
+func (n *Node) Update(advert *Advert) bool {
+	if !n.privateKey.IsZero() {
+		// cannot update the local node through advert.
+		return false
+	} else if advert == nil || !advert.Verified {
+		// advert nil or signature was not verified.
+		return false
+	} else if n.publicKey != advert.PublicKey {
+		// mismatched node public key to advert public key.
+		return false
+	}
+
+	if advert.Timestamp.After(n.updated) {
+		if advert.AppData.Type != 0 {
+			n.node = advert.AppData.Type
+
+			if advert.AppData.Name != "" {
+				n.name = advert.AppData.Name
+			}
+
+			n.latitude = advert.AppData.Latitude
+			n.longitude = advert.AppData.Longitude
+		}
+
+		n.updated = advert.Timestamp
+	}
+
+	return false
+}
+
+// Verify returns true if the given [Signature] is valid for the given
+// [Signable] [Payload] using the nodes public key.
+func (n Node) Verify(payload Signable, sig Signature) (bool, error) {
+	return n.publicKey.Verify(payload, sig)
+}

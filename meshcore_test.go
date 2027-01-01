@@ -8,9 +8,16 @@ package meshcore
 
 import (
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 )
+
+func init() {
+	timeNow = func() time.Time {
+		return time.Date(2027, 1, 1, 15, 45, 0, 0, time.UTC)
+	}
+}
 
 func TestHops(t *testing.T) {
 	t.Run("Contains", func(t *testing.T) {
