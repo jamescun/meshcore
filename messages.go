@@ -213,6 +213,10 @@ func (m *Message) UnmarshalBinary(raw []byte) error {
 	m.Attempt = raw[4] & 0x03
 
 	if m.Type == MessageSignedText {
+		if len(raw) < 9 {
+			return fmt.Errorf("signed needed at least 9 bytes, got %d", len(raw))
+		}
+
 		copy(raw[5:], m.Sender[:])
 		raw = raw[9:]
 	} else {
