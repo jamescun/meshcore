@@ -7,7 +7,9 @@
 package meshcore
 
 import (
+	"bytes"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 )
@@ -19,8 +21,6 @@ var ErrNoPrivateKey = errors.New("no private key")
 // Node contains the configuration for a node on the MeshCore network, either a
 // local node containing a private key for signing and decryption, or only a
 // public key for verification and encryption.
-//
-// A node is directly comparable with another using the == operator.
 type Node struct {
 	node       NodeType
 	name       string
@@ -35,12 +35,12 @@ type Node struct {
 // optional latitude and longitude, and [PrivateKey].
 //
 // This will panic if given a zero value private key.
-func LocalNode(nt NodeType, name string, lat, lon float64, key PrivateKey) Node {
+func LocalNode(nt NodeType, name string, lat, lon float64, key PrivateKey) *Node {
 	if key.IsZero() {
 		panic("local node private key cannot be zero")
 	}
 
-	return Node{
+	return &Node{
 		node:       nt,
 		name:       name,
 		latitude:   lat,
@@ -55,12 +55,12 @@ func LocalNode(nt NodeType, name string, lat, lon float64, key PrivateKey) Node 
 // after an [Advert] for it is received.
 //
 // This will panic if given a zero value public key.
-func RemoteNode(nt NodeType, name string, key PublicKey) Node {
+func RemoteNode(nt NodeType, name string, key PublicKey) *Node {
 	if key.IsZero() {
 		panic("remote node public key cannot be zero")
 	}
 
-	return Node{
+	return &Node{
 		node:      nt,
 		name:      name,
 		publicKey: key,
@@ -71,7 +71,7 @@ func RemoteNode(nt NodeType, name string, key PublicKey) Node {
 // network to advertise the nodes existence.
 //
 // [ErrNoPrivateKey] is returned if this is not a local node.
-func (n Node) Advert() (*Advert, error) {
+func (n *Node) Advert() (*Advert, error) {
 	if n.privateKey.IsZero() {
 		return nil, ErrNoPrivateKey
 	}
@@ -98,12 +98,12 @@ func (n Node) Advert() (*Advert, error) {
 }
 
 // Hash returns the 1-byte hash used to identify this node in messages.
-func (n Node) Hash() byte {
+func (n *Node) Hash() byte {
 	return n.publicKey[0]
 }
 
 // Hop returns the 3-byte [Hop] associated with the node.
-func (n Node) Hop() Hop {
+func (n *Node) Hop() Hop {
 	hop := Hop{len: 3}
 	copy(hop.hash[:], n.publicKey[:])
 
@@ -112,13 +112,13 @@ func (n Node) Hop() Hop {
 
 // Local returns true if this is a locally operated node containing a private
 // key for signing and decryption.
-func (n Node) Local() bool {
+func (n *Node) Local() bool {
 	return !n.privateKey.IsZero()
 }
 
 // Location returns the latitude and longitude of the node, or false if not
 // configured.
-func (n Node) Location() (lat, lon float64, ok bool) {
+func (n *Node) Location() (lat, lon float64, ok bool) {
 	if n.latitude != 0 && n.longitude != 0 {
 		return n.latitude, n.longitude, true
 	}
@@ -127,17 +127,17 @@ func (n Node) Location() (lat, lon float64, ok bool) {
 }
 
 // Name returns the name configured for this node.
-func (n Node) Name() string {
+func (n *Node) Name() string {
 	return n.name
 }
 
 // PublicKey returns the [PublicKey] associated with the node.
-func (n Node) PublicKey() PublicKey {
+func (n *Node) PublicKey() PublicKey {
 	return n.publicKey
 }
 
 // Type returns the [NodeType] configured for the node.
-func (n Node) Type() NodeType {
+func (n *Node) Type() NodeType {
 	return n.node
 }
 
@@ -145,7 +145,7 @@ func (n Node) Type() NodeType {
 // and a recipients [PublicKey].
 //
 // [ErrNoPrivateKey] is returned if this is not a local node.
-func (n Node) SharedSecret(pub PublicKey) (SharedSecret, error) {
+func (n *Node) SharedSecret(pub PublicKey) (SharedSecret, error) {
 	if n.privateKey.IsZero() {
 		return SharedSecret{}, ErrNoPrivateKey
 	}
@@ -157,7 +157,7 @@ func (n Node) SharedSecret(pub PublicKey) (SharedSecret, error) {
 // private key, returning the resulting [Signature].
 //
 // [ErrNoPrivateKey] is returned if this is not a local node.
-func (n Node) Sign(payload Signable) (Signature, error) {
+func (n *Node) Sign(payload Signable) (Signature, error) {
 	if n.privateKey.IsZero() {
 		return Signature{}, ErrNoPrivateKey
 	}
@@ -165,7 +165,7 @@ func (n Node) Sign(payload Signable) (Signature, error) {
 	return n.privateKey.Sign(payload)
 }
 
-func (n Node) String() string {
+func (n *Node) String() string {
 	var s strings.Builder
 
 	s.WriteString("Node(")
@@ -224,6 +224,107 @@ func (n *Node) Update(advert *Advert) bool {
 
 // Verify returns true if the given [Signature] is valid for the given
 // [Signable] [Payload] using the nodes public key.
-func (n Node) Verify(payload Signable, sig Signature) (bool, error) {
+func (n *Node) Verify(payload Signable, sig Signature) (bool, error) {
 	return n.publicKey.Verify(payload, sig)
+}
+
+// Nodes is a collection of [Node] known to the system, either configured
+// locally, or built through contacts and advertisements.
+//
+// It is not safe for concurrent use.
+type Nodes []*Node
+
+// GetByHash returns all the [Node] in [Nodes] whose [PublicKey] is a partial
+// for a hash byte, if any.
+func (ns Nodes) GetByHash(hash byte) (nodes Nodes) {
+	for _, n := range ns {
+		if n.publicKey[0] == hash {
+			nodes = append(nodes, n)
+		}
+	}
+
+	return
+}
+
+// GetByHop returns all the [Node] in [Nodes] whose [PublicKey] is a partial
+// for a [Hop] hash, if any.
+func (ns Nodes) GetByHop(hop Hop) (nodes Nodes) {
+	for _, n := range ns {
+		if bytes.Equal(n.publicKey[:hop.len], hop.hash[:hop.len]) {
+			nodes = append(nodes, n)
+		}
+	}
+
+	return
+}
+
+// GetByName returns the first [Node] in [Nodes] identified by the given name,
+// or nil if not found.
+func (ns Nodes) GetByName(name string) *Node {
+	for _, n := range ns {
+		if n.name == name {
+			return n
+		}
+	}
+
+	return nil
+}
+
+// GetByPublicKey returns the first [Node] in [Nodes] identified by the given
+// [PublicKey], or nil if not found.
+func (ns Nodes) GetByPublicKey(pub PublicKey) *Node {
+	for _, n := range ns {
+		if n.publicKey == pub {
+			return n
+		}
+	}
+
+	return nil
+}
+
+// Update initializes a remote [Node] from an [Advert] and appends it to
+// [Nodes], or replaces an existing entry if it already exists, returning if
+// the update was applied.
+//
+// This method will disregard adverts whose signature could not be verified,
+// and adverts whose timestamp is after the existing value.
+func (ns *Nodes) Update(advert *Advert) bool {
+	if advert == nil || !advert.Verified {
+		return false
+	}
+
+	// check if a previous node exists with the same public key, replace.
+	for _, n := range *ns {
+		if n.publicKey == advert.PublicKey {
+			return n.Update(advert)
+		}
+	}
+
+	// no previously observed node, append.
+	*ns = append(*ns, &Node{
+		node:      advert.AppData.Type,
+		name:      advert.AppData.Name,
+		latitude:  advert.AppData.Latitude,
+		longitude: advert.AppData.Longitude,
+		publicKey: advert.PublicKey,
+		updated:   advert.Timestamp,
+	})
+
+	// sort by public key.
+	slices.SortFunc(*ns, func(a, b *Node) int {
+		return bytes.Compare(a.publicKey[:], b.publicKey[:])
+	})
+
+	return true
+}
+
+// DeleteBefore removes all remote [Node] from [Nodes] whose last updated
+// timestamp is before the given timestamp.
+func (ns *Nodes) DeleteBefore(before time.Time) {
+	for i := 0; i < len(*ns); i++ {
+		if !(*ns)[i].Local() && (*ns)[i].updated.Before(before) {
+			*ns = slices.Delete(*ns, i, i+1)
+			i--
+		}
+	}
 }

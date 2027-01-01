@@ -8,6 +8,7 @@ package meshcore
 
 import (
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -18,7 +19,7 @@ func TestNode(t *testing.T) {
 	t.Run("Advert", func(t *testing.T) {
 		tests := []struct {
 			desc     string
-			node     Node
+			node     *Node
 			expected *Advert
 			err      error
 		}{
@@ -58,7 +59,7 @@ func TestNode(t *testing.T) {
 	t.Run("Hash", func(t *testing.T) {
 		tests := []struct {
 			desc     string
-			node     Node
+			node     *Node
 			expected byte
 		}{
 			{
@@ -85,7 +86,7 @@ func TestNode(t *testing.T) {
 	t.Run("Hop", func(t *testing.T) {
 		tests := []struct {
 			desc     string
-			node     Node
+			node     *Node
 			expected Hop
 		}{
 			{
@@ -112,7 +113,7 @@ func TestNode(t *testing.T) {
 	t.Run("SharedSecret", func(t *testing.T) {
 		tests := []struct {
 			desc     string
-			node     Node
+			node     *Node
 			pub      PublicKey
 			expected SharedSecret
 			err      error
@@ -153,9 +154,9 @@ func TestNode(t *testing.T) {
 	t.Run("Update", func(t *testing.T) {
 		tests := []struct {
 			desc     string
-			node     Node
+			node     *Node
 			advert   *Advert
-			expected Node
+			expected *Node
 			updated  bool
 		}{
 			{
@@ -184,7 +185,7 @@ func TestNode(t *testing.T) {
 			},
 			{
 				"Older",
-				Node{
+				&Node{
 					node:      NodeChat,
 					name:      "Test",
 					publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
@@ -195,7 +196,7 @@ func TestNode(t *testing.T) {
 					Timestamp: timeNow().Add(-1 * time.Hour),
 					Verified:  true,
 				},
-				Node{
+				&Node{
 					node:      NodeChat,
 					name:      "Test",
 					publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
@@ -205,7 +206,7 @@ func TestNode(t *testing.T) {
 			},
 			{
 				"Newer",
-				Node{
+				&Node{
 					node:      NodeChat,
 					name:      "Test",
 					publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
@@ -222,7 +223,7 @@ func TestNode(t *testing.T) {
 					},
 					Verified: true,
 				},
-				Node{
+				&Node{
 					node:      NodeChat,
 					name:      "Glasgow Airport",
 					latitude:  55.87194,
@@ -247,6 +248,237 @@ func TestNode(t *testing.T) {
 				if expect(t, test.updated, updated) {
 					expect(t, test.expected, test.node, cmpopts.EquateComparable(Node{}))
 				}
+			})
+		}
+	})
+}
+
+func TestNodes(t *testing.T) {
+	t.Run("Update", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			nodes    Nodes
+			advert   *Advert
+			expected Nodes
+			updated  bool
+		}{
+			{
+				"Nil",
+				Nodes{
+					RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				},
+				nil,
+				Nodes{
+					RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				},
+				false,
+			},
+			{
+				"Unverified",
+				Nodes{
+					RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				},
+				&Advert{},
+				Nodes{
+					RemoteNode(NodeChat, "Test", MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				},
+				false,
+			},
+			{
+				"Older",
+				Nodes{
+					{
+						node:      NodeChat,
+						name:      "Test",
+						publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						updated:   timeNow(),
+					},
+				},
+				&Advert{
+					PublicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					Timestamp: timeNow().Add(-1 * time.Hour),
+					Verified:  true,
+				},
+				Nodes{
+					{
+						node:      NodeChat,
+						name:      "Test",
+						publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						updated:   timeNow(),
+					},
+				},
+				false,
+			},
+			{
+				"New",
+				Nodes{},
+				&Advert{
+					PublicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					Timestamp: timeNow(),
+					AppData: AppData{
+						Type:      NodeChat,
+						Latitude:  55.87194,
+						Longitude: -4.43306,
+						Name:      "Glasgow Airport",
+					},
+					Verified: true,
+				},
+				Nodes{
+					{
+						node:      NodeChat,
+						name:      "Glasgow Airport",
+						latitude:  55.87194,
+						longitude: -4.43306,
+						publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						updated:   timeNow(),
+					},
+				},
+				true,
+			},
+			{
+				"Newer",
+				Nodes{
+					{
+						node:      NodeChat,
+						name:      "Test",
+						publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						updated:   timeNow().Add(-1 * time.Hour),
+					},
+				},
+				&Advert{
+					PublicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					Timestamp: timeNow(),
+					AppData: AppData{
+						Type:      NodeChat,
+						Latitude:  55.87194,
+						Longitude: -4.43306,
+						Name:      "Glasgow Airport",
+					},
+					Verified: true,
+				},
+				Nodes{
+					{
+						node:      NodeChat,
+						name:      "Glasgow Airport",
+						latitude:  55.87194,
+						longitude: -4.43306,
+						publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						updated:   timeNow(),
+					},
+				},
+				false,
+			},
+			{
+				"Local",
+				Nodes{
+					LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				},
+				nil,
+				Nodes{
+					LocalNode(NodeChat, "Test", 0, 0, MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e")),
+				},
+				false,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				updated := test.nodes.Update(test.advert)
+				if expect(t, test.updated, updated) {
+					expect(t, test.expected, test.nodes, cmpopts.EquateComparable(Node{}))
+				}
+			})
+		}
+	})
+
+	t.Run("DeleteBefore", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			nodes    Nodes
+			before   time.Time
+			expected Nodes
+		}{
+			{"Nil", nil, timeNow(), nil},
+			{"Empty", Nodes{}, timeNow(), Nodes{}},
+
+			{
+				"None",
+				Nodes{
+					{
+						node:      NodeChat,
+						name:      "Glasgow Airport",
+						latitude:  55.87194,
+						longitude: -4.43306,
+						publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						updated:   timeNow(),
+					},
+				},
+				timeNow().Add(-1 * time.Hour),
+				Nodes{
+					{
+						node:      NodeChat,
+						name:      "Glasgow Airport",
+						latitude:  55.87194,
+						longitude: -4.43306,
+						publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						updated:   timeNow(),
+					},
+				},
+			},
+			{
+				"Local",
+				Nodes{
+					{
+						node:      NodeChat,
+						name:      "Glasgow Airport",
+						latitude:  55.87194,
+						longitude: -4.43306,
+						publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						updated:   timeNow().Add(-1 * time.Hour),
+					},
+					{
+						node:       NodeChat,
+						name:       "Text",
+						publicKey:  MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						privateKey: MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						updated:    timeNow().Add(-1 * time.Hour),
+					},
+				},
+				timeNow(),
+				Nodes{
+					{
+						node:       NodeChat,
+						name:       "Text",
+						publicKey:  MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						privateKey: MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						updated:    timeNow().Add(-1 * time.Hour),
+					},
+				},
+			},
+			{
+				"All",
+				Nodes{
+					{
+						node:      NodeChat,
+						name:      "Glasgow Airport",
+						latitude:  55.87194,
+						longitude: -4.43306,
+						publicKey: MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+						updated:   timeNow().Add(-1 * time.Hour),
+					},
+				},
+				timeNow(),
+				Nodes{},
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := slices.Clone(test.nodes)
+
+				target.DeleteBefore(test.before)
+
+				expect(t, test.expected, target, cmpopts.EquateComparable(Node{}))
 			})
 		}
 	})
