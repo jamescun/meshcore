@@ -115,6 +115,93 @@ func TestSharedSecret(t *testing.T) {
 				},
 				nil,
 			},
+
+			// source: https://corescope.scotmesh.net/#/packets/b8f05e32f7645d2f
+			{
+				"Direct/Attempt/0",
+				MustDeriveSharedSecret(
+					MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					MustParsePublicKey("6561e47063b44e94231c2bdd9edd99f98343cc0865bac51d51c64cab8087893f"),
+				),
+				PayloadMessage,
+				MAC{0x02, 0x19},
+				[]byte{
+					0x6F, 0x1F, 0x6A, 0xF8, 0xC2, 0x5D, 0x7E, 0x50, 0xA2, 0x02,
+					0x7E, 0x3E, 0x93, 0xAA, 0xE2, 0xCC,
+				},
+				&Message{
+					Timestamp: time.Date(2027, 1, 1, 11, 4, 4, 0, time.UTC),
+					Type:      MessageText,
+					Content:   "Test",
+				},
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/8da1711ee37f76aa
+			{
+				"Direct/Attempt/1",
+				MustDeriveSharedSecret(
+					MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					MustParsePublicKey("6561e47063b44e94231c2bdd9edd99f98343cc0865bac51d51c64cab8087893f"),
+				),
+				PayloadMessage,
+				MAC{0xDC, 0x3D},
+				[]byte{
+					0x2B, 0x17, 0xDF, 0xDE, 0xCB, 0xE7, 0x56, 0xA4, 0x66, 0xE7,
+					0xB8, 0x62, 0xED, 0x8B, 0x94, 0xA5,
+				},
+				&Message{
+					Timestamp: time.Date(2027, 1, 1, 11, 4, 4, 0, time.UTC),
+					Type:      MessageText,
+					Attempt:   1,
+					Content:   "Test",
+				},
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/63911b3e9f7bcae9
+			{
+				"Direct/Attempt/2",
+				MustDeriveSharedSecret(
+					MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					MustParsePublicKey("6561e47063b44e94231c2bdd9edd99f98343cc0865bac51d51c64cab8087893f"),
+				),
+				PayloadMessage,
+				MAC{0x6C, 0xEC},
+				[]byte{
+					0x14, 0xA3, 0x34, 0x84, 0xB6, 0x01, 0xBE, 0x0C, 0xDA, 0x97,
+					0x6D, 0x44, 0x93, 0x8D, 0xDF, 0x0F,
+				},
+				&Message{
+					Timestamp: time.Date(2027, 1, 1, 11, 4, 4, 0, time.UTC),
+					Type:      MessageText,
+					Attempt:   2,
+					Content:   "Test",
+				},
+				nil,
+			},
+
+			// source: https://corescope.scotmesh.net/#/packets/63911b3e9f7bcae9
+			{
+				"Direct/Attempt/3",
+				MustDeriveSharedSecret(
+					MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+					MustParsePublicKey("6561e47063b44e94231c2bdd9edd99f98343cc0865bac51d51c64cab8087893f"),
+				),
+				PayloadMessage,
+				MAC{0xB7, 0x88},
+				[]byte{
+					0xAE, 0x92, 0x35, 0xAF, 0x62, 0x46, 0x60, 0x1C, 0x27, 0xD1,
+					0xC5, 0x3A, 0xB8, 0xEE, 0xCA, 0xAB,
+				},
+				&Message{
+					Timestamp: time.Date(2027, 1, 1, 11, 4, 4, 0, time.UTC),
+					Type:      MessageText,
+					Attempt:   3,
+					Content:   "Test",
+				},
+				nil,
+			},
 		}
 
 		for _, test := range tests {
