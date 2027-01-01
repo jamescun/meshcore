@@ -317,8 +317,16 @@ type Request struct {
 	// Type is the type of plaintext request.
 	Type string `json:"type"`
 
-	// Data is the plaintext body of the request.
-	Data []byte `json:"data"`
+	// Data is the plaintext contents of the request.
+	Data *RequestData `json:"data,omitempty"`
+}
+
+// RequestData is a union of all the serializable request structures in this
+// package, only one field should ever be present.
+type RequestData struct {
+	// Raw is set when the request contains a data type that is not supported
+	// or not implemented yet.
+	Raw []byte `json:"raw,omitempty"`
 }
 
 // Response is the serializable version of [meshcore.Response].
