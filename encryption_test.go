@@ -28,6 +28,13 @@ func TestDeriveSharedSecret(t *testing.T) {
 			MustParseSharedSecret("2bfc79da3afb33bb08641a1364b9f4ed78afdc3d4c2a721090a80265b52ea84c"),
 			nil,
 		},
+		{
+			"Jamie",
+			MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+			MustParsePublicKey("6561e47063b44e94231c2bdd9edd99f98343cc0865bac51d51c64cab8087893f"),
+			MustParseSharedSecret("b197538a4273ba2559f3bdc1a24b15e023eb395f3a035309f093be1cd783450e"),
+			nil,
+		},
 	}
 
 	for _, test := range tests {

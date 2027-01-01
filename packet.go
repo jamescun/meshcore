@@ -82,6 +82,13 @@ type Packet struct {
 	// initialized. To get the raw payload, initialize a [RawPayload] before
 	// unmarshaling which will be used instead.
 	Payload Payload
+
+	// Decrypted is optionally set when an encrypted [Packet.Payload] was able
+	// to be decrypted.
+	//
+	// Note: this will not be done automatically during marshaling or
+	// unmarshaling, as those methods do not have the keys necessary to do so.
+	Decrypted Payload
 }
 
 // AppendBinary marshals and appends the contents of [Packet] to bytes.
