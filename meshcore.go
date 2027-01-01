@@ -317,6 +317,18 @@ func (hs Hops) Contains(hop Hop) bool {
 	return false
 }
 
+// Count returns the number of instances in [Hops] of the given [Hop],
+// comparing the minimal equivalent hash length.
+func (hs Hops) Count(hop Hop) (count int) {
+	for _, h := range hs {
+		if h.Match(hop) {
+			count++
+		}
+	}
+
+	return
+}
+
 // Valid returns true if all [Hop] in [Hops] are of the same length, and
 // contains no zero-value hops.
 //

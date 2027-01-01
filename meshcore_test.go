@@ -97,6 +97,50 @@ func TestHops(t *testing.T) {
 		}
 	})
 
+	t.Run("Count", func(t *testing.T) {
+		tests := []struct {
+			desc     string
+			hops     Hops
+			hop      Hop
+			expected int
+		}{
+			{"Nil", nil, MustParseHop("01"), 0},
+			{"Empty", Hops{}, MustParseHop("01"), 0},
+			{
+				"None",
+				Hops{
+					MustParseHop("01"),
+					MustParseHop("02"),
+					MustParseHop("03"),
+					MustParseHop("04"),
+					MustParseHop("05"),
+				},
+				MustParseHop("06"),
+				0,
+			},
+			{
+				"All",
+				Hops{
+					MustParseHop("01"),
+					MustParseHop("01"),
+					MustParseHop("01"),
+					MustParseHop("01"),
+					MustParseHop("01"),
+				},
+				MustParseHop("01"),
+				5,
+			},
+		}
+
+		for _, test := range tests {
+			t.Run(test.desc, func(t *testing.T) {
+				target := test.hops.Count(test.hop)
+
+				expect(t, test.expected, target)
+			})
+		}
+	})
+
 	t.Run("Valid", func(t *testing.T) {
 		tests := []struct {
 			desc     string
