@@ -59,6 +59,8 @@ type body struct {
 	*kiss.Frame
 
 	Type    string
+	Dst     *meshcore.Node
+	Src     *meshcore.Node
 	Region  *meshcore.Region
 	Channel *meshcore.Channel
 	At      time.Time
@@ -118,6 +120,8 @@ func run(stdout, stderr io.Writer, devicePath, channelList, regionList string, c
 		regions = append(regions, region)
 	}
 
+	nodes := meshcore.Nodes{}
+
 	tpl, err := cli.ParseTemplate(packet, color)
 	if err != nil {
 		return err
@@ -166,8 +170,23 @@ func run(stdout, stderr io.Writer, devicePath, channelList, regionList string, c
 
 			// attempt to decrypt encrypted payloads, and update in place.
 			switch payload := data.Packet.Payload.(type) {
+			case *meshcore.Encrypted:
+				dst, src, msg, err := nodes.Decrypt(payload)
+				if err == nil {
+					data.Dst = dst
+					data.Src = src
+					data.Packet.Decrypted = msg
+				}
+
+			case *meshcore.GroupData:
+				channel, msg, err := channels.DecryptDatagram(payload)
+				if err == nil {
+					data.Channel = new(channel)
+					data.Packet.Decrypted = msg
+				}
+
 			case *meshcore.GroupMessage:
-				channel, msg, err := channels.Decrypt(payload)
+				channel, msg, err := channels.DecryptMessage(payload)
 				if err == nil {
 					data.Channel = new(channel)
 					data.Packet.Decrypted = msg
