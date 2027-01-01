@@ -8,6 +8,7 @@ package meshcore
 
 import (
 	"bytes"
+	"crypto/sha256"
 	"encoding/binary"
 	"encoding/json/v2"
 	"fmt"
@@ -155,6 +156,30 @@ func (m *Message) AppendBinary(b []byte) ([]byte, error) {
 	b = append(b, m.Content...)
 
 	return b, nil
+}
+
+// Checksum calculates the checksum required for an acknowledgement for this
+// message and the senders [PublicKey].
+//
+// Note: while the payload documentation specifies this is a CRC32 checksum,
+// the firmware source uses SHA-256 and thus so does this implementation.
+//
+// See: meshcore-dev/MeshCore/src/helpers/BaseChatMesh.cpp BaseChatMesh::onPeerDataRecv().
+func (m *Message) Checksum(sender PublicKey) uint32 {
+	hash := sha256.New()
+
+	hash.Write(binary.LittleEndian.AppendUint32(nil, uint32(m.Timestamp.Unix()))) //nolint
+	hash.Write([]byte{uint8(m.Type<<2) | m.Attempt&0x03})
+
+	if m.Type == MessageSignedText {
+		hash.Write(m.Sender[:])
+	}
+
+	hash.Write([]byte(m.Content))
+	hash.Write(sender[:])
+
+	sum := hash.Sum(nil)
+	return binary.LittleEndian.Uint32(sum[:4])
 }
 
 // Encrypted returns false.
