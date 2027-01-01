@@ -291,10 +291,3 @@ func (p *Packet) UnmarshalBinary(raw []byte) error {
 
 	return nil
 }
-
-// pathLen returns the number of hops and the hop hash size from the path byte.
-func pathLen(b byte) (hops, hash uint8) {
-	hops = b & 0x3F
-	hash = ((b & 0xC0) >> 6) + 1
-	return
-}

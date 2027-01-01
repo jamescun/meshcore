@@ -327,7 +327,6 @@ func (ns Nodes) Decrypt(encrypted *Encrypted) (dst, src *Node, payload Payload, 
 		for _, src = range srcList {
 			payload, err = dst.Decrypt(src.publicKey, encrypted)
 			if err != nil {
-				fmt.Println(err)
 				// payload was not encrypted between these peers, ignore
 				continue
 			}
@@ -348,16 +347,6 @@ func (ns Nodes) Decrypt(encrypted *Encrypted) (dst, src *Node, payload Payload, 
 func (ns Nodes) GetByHash(hash byte) (nodes Nodes) {
 	for _, n := range ns {
 		if n.publicKey[0] == hash {
-			nodes = append(nodes, n)
-		}
-	}
-
-	return
-}
-
-func (ns Nodes) getLocalByHash(hash byte) (nodes Nodes) {
-	for _, n := range ns {
-		if n.publicKey[0] == hash && n.Local() {
 			nodes = append(nodes, n)
 		}
 	}
@@ -446,4 +435,14 @@ func (ns *Nodes) DeleteBefore(before time.Time) {
 			i--
 		}
 	}
+}
+
+func (ns Nodes) getLocalByHash(hash byte) (nodes Nodes) {
+	for _, n := range ns {
+		if n.publicKey[0] == hash && n.Local() {
+			nodes = append(nodes, n)
+		}
+	}
+
+	return
 }
