@@ -13,12 +13,18 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	apiv1 "go.jamescun.com/meshcore/api/v1"
 )
 
 var (
 	// ErrNoPrivateKey is returned when attempting a signing or encryption
 	// method on a [Node] which has no [PrivateKey] configured.
 	ErrNoPrivateKey = errors.New("no private key")
+
+	// ErrPublicKeyMismatch is returned when initializing a [Node] with public
+	// and private key, but they are not matched to each other.
+	ErrPublicKeyMismatch = errors.New("public key mismatch")
 
 	// ErrUnknownNode is returned when attempting to decrypt an [Encrypted]
 	// payload using [Nodes], but there was no local [Node] configured for the
@@ -66,6 +72,51 @@ func LocalNode(nt NodeType, name string, lat, lon float64, key PrivateKey) *Node
 		privateKey: key,
 		publicKey:  key.PublicKey(),
 	}
+}
+
+// NodeFromConfig initializes a new local or remove [Node] configured by the
+// [apiv1.Node] configuration structure.
+func NodeFromConfig(cfg *apiv1.Node) (*Node, error) {
+	if cfg == nil {
+		return nil, fmt.Errorf("node config cannot be nil")
+	}
+
+	n := &Node{
+		name:      cfg.Name,
+		latitude:  cfg.Latitude,
+		longitude: cfg.Longitude,
+	}
+
+	var err error
+	n.node, err = ParseNodeType(cfg.Type)
+	if err != nil {
+		return nil, err
+	}
+
+	if cfg.PrivateKey != "" {
+		n.privateKey, err = ParsePrivateKey(cfg.PrivateKey)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if cfg.PublicKey == "" && cfg.PrivateKey != "" {
+		// no public key given, derive from private key if parsed.
+		n.publicKey = n.privateKey.PublicKey()
+	} else {
+		n.publicKey, err = ParsePublicKey(cfg.PublicKey)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	if cfg.PrivateKey != "" {
+		if n.privateKey.PublicKey() != n.publicKey {
+			return nil, ErrPublicKeyMismatch
+		}
+	}
+
+	return n, nil
 }
 
 // RemoteNode initializes a new remote [Node] containing it's [NodeType], name

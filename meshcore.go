@@ -382,6 +382,33 @@ const (
 	NodeSensor
 )
 
+// ParseNodeType parses a [NodeType] from string, supported values:
+//
+//   - chat or companion
+//   - repeater
+//   - room or room_server
+//   - sensor
+//
+// any other values will return an error.
+func ParseNodeType(str string) (NodeType, error) {
+	switch str {
+	case "":
+		return 0, fmt.Errorf("node type required")
+
+	case "chat", "companion":
+		return NodeChat, nil
+	case "repeater":
+		return NodeRepeater, nil
+	case "room", "room_server":
+		return NodeRoomServer, nil
+	case "sensor":
+		return NodeSensor, nil
+
+	default:
+		return 0, fmt.Errorf("unknown node type %s", str)
+	}
+}
+
 func (nt NodeType) String() string {
 	switch nt {
 	case NodeChat:

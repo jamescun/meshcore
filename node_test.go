@@ -12,8 +12,100 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "go.jamescun.com/meshcore/api/v1"
+
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
+
+func TestNodeFromConfig(t *testing.T) {
+	tests := []struct {
+		desc     string
+		cfg      *apiv1.Node
+		expected *Node
+		err      error
+	}{
+		{"Nil", nil, nil, errors.New("node config cannot be nil")},
+		{
+			"NodeType/None",
+			&apiv1.Node{},
+			nil,
+			errors.New("node type required"),
+		},
+		{
+			"NodeType/Invalid",
+			&apiv1.Node{
+				Type: "foo",
+			},
+			nil,
+			errors.New("unknown node type foo"),
+		},
+		{
+			"PublicKey/None",
+			&apiv1.Node{
+				Type: "sensor",
+			},
+			nil,
+			errors.New("public key needed 64 bytes, got 0"),
+		},
+		{
+			"PublicKey/Invalid",
+			&apiv1.Node{
+				Type:      "room_server",
+				PublicKey: "abc123",
+			},
+			nil,
+			errors.New("public key needed 64 bytes, got 6"),
+		},
+		{
+			"PrivateKey/Invalid",
+			&apiv1.Node{
+				Type:       "chat",
+				PublicKey:  "ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e",
+				PrivateKey: "abc123",
+			},
+			nil,
+			errors.New("private key needed 128 bytes, got 6"),
+		},
+		{
+			"PrivateKey/Mismatch",
+			&apiv1.Node{
+				Type:       "chat",
+				PublicKey:  "6561e47063b44e94231c2bdd9edd99f98343cc0865bac51d51c64cab8087893f",
+				PrivateKey: "ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e",
+			},
+			nil,
+			errors.New("public key mismatch"),
+		},
+		{
+			"PrivateKey/NoPublicKey",
+			&apiv1.Node{
+				Type:       "repeater",
+				Name:       "Glasgow Airport",
+				Latitude:   55.87194,
+				Longitude:  -4.43306,
+				PrivateKey: "ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e",
+			},
+			&Node{
+				node:       NodeRepeater,
+				name:       "Glasgow Airport",
+				latitude:   55.87194,
+				longitude:  -4.43306,
+				publicKey:  MustParsePublicKey("ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+				privateKey: MustParsePrivateKey("ac88b1aaba2609af52f053fa481b29248f0c3be1bba7309ceccf20afa3c82840ab90e6ecaac6d3ce71f0a221f2a7269c160a81a8ac9c4c3cb2124e0fc958e92e"),
+			},
+			nil,
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.desc, func(t *testing.T) {
+			target, err := NodeFromConfig(test.cfg)
+			if expectError(t, test.err, err) {
+				expect(t, test.expected, target, cmpopts.EquateComparable(Node{}))
+			}
+		})
+	}
+}
 
 func TestNode(t *testing.T) {
 	t.Run("Advert", func(t *testing.T) {
